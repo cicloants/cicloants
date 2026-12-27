@@ -286,6 +286,25 @@ html, body, #app {
   gap: 8px;
 }
 
+.btn-recenter {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 26px;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+.btn-recenter .ico { width: 22px; height: 22px; }
+.btn-recenter.hidden { display: none; }
+
 /* Nasconde controlli zoom MapLibre durante modalità manubrio (coperti dal banner svolta) */
 .in-ride .maplibregl-ctrl-top-right {
   display: none;

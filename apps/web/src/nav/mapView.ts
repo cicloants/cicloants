@@ -122,6 +122,13 @@ function teardropSdf(): { width: number; height: number; data: Uint8Array } {
   return dropImage;
 }
 
+/** In Pedala la mappa si disegna al massimo a questa densità di pixel (batteria). */
+const RIDE_PIXEL_RATIO = 1.5;
+/** Sotto questo cambio di direzione (gradi) la telecamera in Pedala si sposta senza animazione. */
+const RIDE_TURN_ANIMATE_DEG = 8;
+/** Dopo aver spostato la mappa a mano in Pedala, si torna a seguire la bici da soli dopo questo tempo. */
+const FOLLOW_RESUME_MS = 30_000;
+
 export class BikeMapView {
   private map: maplibregl.Map;
   private mode: MapMode = 'planning';
@@ -144,6 +151,10 @@ export class BikeMapView {
 
   onMapClick?: (pos: LatLng) => void;
   onMapContextMenu?: (pos: LatLng) => void;
+  /** In Pedala: la mappa ha smesso (true) o ripreso (false) di seguire la bici. */
+  onFollowChange?: (paused: boolean) => void;
+  private followPaused = false;
+  private followTimer: number | null = null;
   onBoundsChange?: (viewport: MapViewport) => void;
   onUpvotePoi?: (poiId: string) => void;
 
@@ -202,6 +213,22 @@ export class BikeMapView {
     this.map.on('click', (e) => {
       this.onMapClick?.({ lat: e.lngLat.lat, lng: e.lngLat.lng });
     });
+    // In Pedala, trascinare o pizzicare la mappa per guardare avanti sospende l'inseguimento: il fix
+    // GPS successivo non "strappa" la telecamera indietro. Si riprende con Ricentra o da solo dopo 30 s.
+    const userMove = (e: { originalEvent?: unknown }) => {
+      if (this.mode !== 'ride' || !e.originalEvent) return;
+      if (!this.followPaused) {
+        this.followPaused = true;
+        this.onFollowChange?.(true);
+      }
+      if (this.followTimer) window.clearTimeout(this.followTimer);
+      this.followTimer = window.setTimeout(() => this.recenter(), FOLLOW_RESUME_MS);
+    };
+    this.map.on('dragstart', userMove);
+    this.map.on('zoomstart', userMove);
+    this.map.on('rotatestart', userMove);
+    this.map.on('pitchstart', userMove);
+
     this.map.on('contextmenu', (e) => {
       e.preventDefault();
       this.onMapContextMenu?.({ lat: e.lngLat.lat, lng: e.lngLat.lng });
@@ -431,9 +458,41 @@ export class BikeMapView {
     };
   }
 
+  /** Torna a seguire la bici (pulsante Ricentra, o da solo dopo un po'). */
+  recenter(): void {
+    if (this.followTimer) window.clearTimeout(this.followTimer);
+    this.followTimer = null;
+    if (!this.followPaused) return;
+    this.followPaused = false;
+    this.lastCamPos = null;
+    this.onFollowChange?.(false);
+    const pos = this.bikeMarker.getLngLat();
+    if (this.mode === 'ride' && this.bikeVisible) {
+      this.map.easeTo({
+        center: [pos.lng, pos.lat],
+        bearing: this.currentBearing,
+        pitch: 56,
+        zoom: 18.3,
+        padding: rideCameraPadding(),
+        duration: 500,
+      });
+    }
+  }
+
   setMode(mode: MapMode, pos?: LatLng, headingDeg?: number): void {
     this.mode = mode;
     this.lastCamPos = null;
+    if (this.followPaused) {
+      this.followPaused = false;
+      if (this.followTimer) window.clearTimeout(this.followTimer);
+      this.followTimer = null;
+      this.onFollowChange?.(false);
+    }
+    // Batteria: in sella la mappa si disegna al massimo a 1,5× i pixel (sui telefoni a 3× il processore
+    // grafico lavora circa la metà; in movimento la differenza di nitidezza quasi non si vede)
+    const dpr = window.devicePixelRatio || 1;
+    const ratio = mode === 'ride' ? Math.min(dpr, RIDE_PIXEL_RATIO) : dpr;
+    if (this.map.getPixelRatio() !== ratio) this.map.setPixelRatio(ratio);
     if (this.ready && this.map.getLayer('buildings-3d')) {
       this.map.setLayoutProperty('buildings-3d', 'visibility', mode === 'ride' ? 'visible' : 'none');
     }
@@ -466,7 +525,7 @@ export class BikeMapView {
     }
     this.bikeMarker.setRotation(headingDeg);
 
-    if (!follow) return;
+    if (!follow || this.followPaused) return;
     if (this.mode === 'ride') {
       // Da fermi (semaforo) il GPS "trema" di qualche metro: non si rianima la mappa per niente
       const last = this.lastCamPos;
@@ -479,19 +538,23 @@ export class BikeMapView {
         return;
       }
       this.lastCamPos = pos;
+      const turn = Math.abs(((headingDeg - this.currentBearing + 540) % 360) - 180);
       this.currentBearing = lerpAngleDeg(this.currentBearing, headingDeg, 0.25);
       // Zoom dinamico: più stretto a basse velocità / svolte, leggermente più ampio in velocità
       // (un gradino più vicino del primo tentativo: in sella si vedeva tutto troppo da lontano)
       const dynamicZoom = speedKmh > 25 ? 17.4 : speedKmh > 15 ? 18.0 : 18.5;
-      this.map.easeTo({
-        center: [pos.lng, pos.lat],
+      const camera = {
+        center: [pos.lng, pos.lat] as [number, number],
         bearing: this.currentBearing,
         pitch: 56,
         zoom: dynamicZoom,
         padding: rideCameraPadding(),
-        duration: 420,
-        easing: (t) => t,
-      });
+      };
+      // Batteria: andando dritto la mappa si sposta di colpo (un solo disegno); l'animazione, che tiene
+      // la mappa in movimento per quasi metà del tempo, resta solo nelle svolte e nei cambi di zoom
+      const zoomChange = Math.abs(this.map.getZoom() - dynamicZoom) > 0.05;
+      if (turn < RIDE_TURN_ANIMATE_DEG && !zoomChange && !this.map.isMoving()) this.map.jumpTo(camera);
+      else this.map.easeTo({ ...camera, duration: 420, easing: (t) => t });
     } else {
       this.map.panTo([pos.lng, pos.lat], { duration: 400 });
     }

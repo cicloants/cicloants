@@ -87,6 +87,9 @@ const STATUS_LABELS: Record<RideRecord['status'], string> = {
 /** Ogni quanto salvare la registrazione in corso (oltre che a pausa e passaggio in background). */
 const ACTIVE_RIDE_SAVE_MS = 20_000;
 
+/** In Pedala i feromoni si scaricano per almeno questa distanza (m) in ogni direzione dal centro. */
+const RIDE_PHERO_HALF_M = 1500;
+
 export class AppController {
   private mapView!: BikeMapView;
   private navigator = new RideNavigator();
@@ -329,6 +332,11 @@ export class AppController {
       this.placingPoi = false;
       void this.addPoiAt(pos);
     };
+
+    this.mapView.onFollowChange = (paused) => {
+      document.getElementById('btn-recenter')!.classList.toggle('hidden', !paused);
+    };
+    document.getElementById('btn-recenter')!.addEventListener('click', () => this.mapView.recenter());
 
     this.mapView.onUpvotePoi = (poiId) => {
       void this.handleUpvotePoi(poiId);
@@ -1146,18 +1154,33 @@ export class AppController {
     const res: PheromoneResolution = vp.zoom >= FINE_PHEROMONE_MIN_ZOOM ? PHEROMONE_H3_RES : PHEROMONE_COARSE_RES;
     if (res === PHEROMONE_H3_RES && !this.inRideMode) this.showTipOnce('map');
     const last = this.lastPheroFetch;
-    const fresh = last && Date.now() - last.at < 120_000;
+    // In sella si riscarica solo uscendo dall'area già scaricata: ogni scaricamento accende la rete
+    // mobile, che consuma molta batteria (la mappa resta comunque aggiornata ogni 10 minuti)
+    const fresh = last && Date.now() - last.at < (this.inRideMode ? 600_000 : 120_000);
     if (!force && fresh && last.res === res && bboxContains(last.bbox, vp)) return;
 
-    // Si scarica un'area più ampia della vista per non riscaricare a ogni piccolo spostamento
+    // Si scarica un'area più ampia della vista per non riscaricare a ogni piccolo spostamento.
+    // In Pedala la vista è piccola (zoom di guida): si prende almeno 1,5 km per lato attorno al centro.
     const padLat = (vp.north - vp.south) * 0.4;
     const padLng = (vp.east - vp.west) * 0.4;
-    const bbox: BBox = {
+    let bbox: BBox = {
       south: vp.south - padLat,
       north: vp.north + padLat,
       west: vp.west - padLng,
       east: vp.east + padLng,
     };
+    if (this.inRideMode) {
+      const midLat = (vp.north + vp.south) / 2;
+      const midLng = (vp.east + vp.west) / 2;
+      const dLat = RIDE_PHERO_HALF_M / 111_320;
+      const dLng = dLat / Math.cos((midLat * Math.PI) / 180);
+      bbox = {
+        south: Math.min(bbox.south, midLat - dLat),
+        north: Math.max(bbox.north, midLat + dLat),
+        west: Math.min(bbox.west, midLng - dLng),
+        east: Math.max(bbox.east, midLng + dLng),
+      };
+    }
     try {
       const cells = await this.sync.fetchPheromones(bbox, res);
       this.lastPheroFetch = { bbox, res, at: Date.now() };
