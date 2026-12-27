@@ -68,6 +68,14 @@ export const FALLBACK_STATIONS: RadioStation[] = [
   },
 ];
 
+/** Preferite di partenza: Radio Onda Rossa, Rai Radio 3, Radio Quar. Si possono togliere e aggiungerne altre. */
+export const DEFAULT_FAVORITES: RadioStation[] = FALLBACK_STATIONS.filter((s) => s.uuid.startsWith('fav-'));
+
+/** Stessa stazione = stesso indirizzo dello stream (gli id cambiano tra le nostre e Radio Browser). */
+export function sameStation(a: RadioStation, b: RadioStation): boolean {
+  return a.url === b.url;
+}
+
 export type RadioState = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 
 /**
@@ -77,7 +85,22 @@ export type RadioState = 'idle' | 'loading' | 'playing' | 'paused' | 'error';
 export class RadioEngine {
   private audio = new Audio();
   private stations: RadioStation[] = [...FALLBACK_STATIONS];
+  private favorites: RadioStation[] = [...DEFAULT_FAVORITES];
   private currentIdx = 0;
+
+  /**
+   * Imposta le preferite: stanno sempre in testa all'elenco (⏮/⏭ le scorrono per prime), seguite dai
+   * risultati dell'ultima ricerca o dalle stazioni di riserva. Restituisce l'elenco aggiornato.
+   */
+  setFavorites(favorites: RadioStation[], others: RadioStation[] = this.stations): RadioStation[] {
+    const current = this.stations[this.currentIdx];
+    this.favorites = favorites.slice();
+    const rest = others.filter((o) => !this.favorites.some((f) => sameStation(f, o)));
+    this.stations = [...this.favorites, ...rest];
+    const idx = current ? this.stations.findIndex((s) => sameStation(s, current)) : -1;
+    this.currentIdx = idx >= 0 ? idx : 0;
+    return this.stations;
+  }
   private baseVolume = 0.85;
   private duckTimer: number | null = null;
   private reconnectTimer: number | null = null;
@@ -178,11 +201,7 @@ export class RadioEngine {
           }));
         if (httpsOnly.length > 0) {
           // Le preferite restano sempre in testa, seguite dai risultati della ricerca
-          const favs = FALLBACK_STATIONS.filter((f) => f.uuid.startsWith('fav-'));
-          const favUrls = new Set(favs.map((f) => f.url));
-          this.stations = [...favs, ...httpsOnly.filter((r) => !favUrls.has(r.url))];
-          this.currentIdx = favs.length;
-          return this.stations;
+          return this.setFavorites(this.favorites, httpsOnly);
         }
       } catch {
         // Prova il mirror successivo

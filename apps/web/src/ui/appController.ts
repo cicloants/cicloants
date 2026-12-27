@@ -34,7 +34,7 @@ import {
   recoveryCodeMatches,
   loadOrCreateIdentity,
 } from '../services/identity';
-import { FALLBACK_STATIONS, RadioEngine } from '../services/radio';
+import { DEFAULT_FAVORITES, FALLBACK_STATIONS, RadioEngine, sameStation, type RadioStation } from '../services/radio';
 import { ServiceTimeoutError, planBikeRoutes, planColonyRoute, searchPlace } from '../services/routing';
 import { alongWaysMeters, contraflowMeters } from '../core/contraflow';
 import { fetchOsmAlong } from '../services/oneway';
@@ -189,7 +189,7 @@ export class AppController {
     this.bindEvents();
     this.updateSyncBadge();
     this.updateRidesBadge();
-    this.renderRadioStations(FALLBACK_STATIONS);
+    this.renderRadioStations(this.radio.setFavorites(this.radioFavorites(), FALLBACK_STATIONS));
     // All'avvio si vede solo la mappa: il pannello di Pianifica si apre toccando "Pianifica" in basso
 
     void this.centerOnUserIfAllowed();
@@ -490,16 +490,48 @@ export class AppController {
     });
   }
 
-  private renderRadioStations(stations: typeof FALLBACK_STATIONS): void {
+  private radioFavorites(): RadioStation[] {
+    return this.settings.radioFavorites ?? DEFAULT_FAVORITES;
+  }
+
+  /** Elenco radio: le preferite in testa; la stella mette o toglie una stazione dalle preferite. */
+  private renderRadioStations(stations: RadioStation[]): void {
     const box = document.getElementById('radio-results')!;
     box.innerHTML = '';
+    const favs = this.radioFavorites();
     for (const s of stations) {
-      const btn = document.createElement('button');
-      const fav = s.uuid.startsWith('fav-') ? '★ ' : '';
-      btn.innerHTML = `${fav}${escapeHtml(s.name)} <small>${escapeHtml(s.country)}${s.bitrate ? ` · ${s.bitrate} kbps` : ''}</small>`;
-      btn.addEventListener('click', () => this.radio.selectAndPlay(s.uuid));
-      box.appendChild(btn);
+      const isFav = favs.some((f) => sameStation(f, s));
+      const row = document.createElement('div');
+      row.className = 'radio-row';
+      const play = document.createElement('button');
+      play.className = 'radio-play';
+      play.innerHTML = `${escapeHtml(s.name)} <small>${escapeHtml([s.country, s.bitrate ? `${s.bitrate} kbps` : '', s.tags].filter(Boolean).join(' · '))}</small>`;
+      play.addEventListener('click', () => this.radio.selectAndPlay(s.uuid));
+      const star = document.createElement('button');
+      star.className = `radio-star ${isFav ? 'is-fav' : ''}`;
+      star.textContent = isFav ? '★' : '☆';
+      star.title = isFav ? 'Togli dalle preferite' : 'Aggiungi alle preferite';
+      star.setAttribute('aria-label', `${star.title}: ${s.name}`);
+      star.addEventListener('click', () => this.toggleRadioFavorite(s));
+      row.append(play, star);
+      box.appendChild(row);
     }
+    if (favs.length === 0) {
+      const hint = document.createElement('p');
+      hint.className = 'hint';
+      hint.textContent = 'Nessuna preferita: cerca una radio e tocca ☆ per tenerla in cima.';
+      box.prepend(hint);
+    }
+  }
+
+  private toggleRadioFavorite(s: RadioStation): void {
+    const favs = this.radioFavorites();
+    const isFav = favs.some((f) => sameStation(f, s));
+    const next = isFav ? favs.filter((f) => !sameStation(f, s)) : [...favs, { ...s }];
+    this.settings.radioFavorites = next;
+    void localStore.saveSettings(this.settings);
+    this.renderRadioStations(this.radio.setFavorites(next));
+    this.toast(isFav ? `${s.name} tolta dalle preferite` : `${s.name} aggiunta alle preferite`);
   }
 
   // ───────────────────────────── Schede ─────────────────────────────

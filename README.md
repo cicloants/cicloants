@@ -72,7 +72,7 @@ Il server applica già la formula corretta (il vecchio peso decade *prima* di so
 - **Uscite**: uscite da decidere, coda di invio, punti segnalati al volo da completare, storico, import ed export GPX.
 - **Formicaio** (separato dalle funzioni di guida): statistiche personali e classifica anonima delle formiche cicliste (km, uscite, celle pioniere; totale e del mese). I km li calcola il server dalle celle, non si dichiarano.
 - **SOS**: pressione prolungata per 1,5 s. Mostra posizione e Plus Code anche offline, chiamata al 112, SMS con la posizione a un contatto di fiducia, sirena e flash. Il perché è spiegato in [docs/teoria.md](docs/teoria.md#il-tasto-sos-perché-cè).
-- **Radio**: preferite Radio Onda Rossa, Rai Radio 3 e Radio Quar, più la ricerca su Radio Browser. Il volume si abbassa durante gli avvisi vocali.
+- **Radio**: preferite di partenza Radio Onda Rossa, Rai Radio 3 e Radio Quar, più la ricerca su Radio Browser; con la stella ☆/★ si aggiungono o tolgono preferite, che restano in cima. Il volume si abbassa durante gli avvisi vocali.
 
 ## Privacy
 

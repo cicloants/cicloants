@@ -160,6 +160,8 @@ export interface AppSettings {
   emergencyLabel: string;
   voiceEnabled: boolean;
   radioVolume: number; // 0..1
+  /** Radio preferite scelte da chi usa l'app (assente = quelle di partenza: Onda Rossa, Rai Radio 3, Radio Quar). */
+  radioFavorites?: Array<{ uuid: string; name: string; url: string; tags: string; bitrate: number; country: string }>;
   /** Mappa scura: automatica (alba/tramonto del luogo), sempre chiara o sempre scura. */
   mapTheme: 'auto' | 'day' | 'night';
   /** Scelta dal pulsante sulla mappa in modalità automatica: vale fino al prossimo alba/tramonto. */
