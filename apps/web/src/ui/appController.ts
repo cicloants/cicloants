@@ -36,8 +36,8 @@ import {
 } from '../services/identity';
 import { FALLBACK_STATIONS, RadioEngine } from '../services/radio';
 import { ServiceTimeoutError, planBikeRoutes, planColonyRoute, searchPlace } from '../services/routing';
-import { contraflowMeters } from '../core/contraflow';
-import { fetchOnewaysAlong } from '../services/oneway';
+import { alongWaysMeters, contraflowMeters } from '../core/contraflow';
+import { fetchOsmAlong } from '../services/oneway';
 import { colonyPlan, type ColonyLeg } from '../core/corridor';
 import {
   PHEROMONE_UPLOAD_CHUNK,
@@ -893,6 +893,11 @@ export class AppController {
         <strong>${escapeHtml(r.label)}</strong>
         <div class="route-meta">
           <span>📏 ${formatDistance(r.distanceM)}</span>
+          ${
+            r.cyclewayM !== undefined
+              ? `<span class="meta-cycle" title="Su piste ciclabili ufficiali (in viola sulla mappa)">🚲 ${formatDistance(r.cyclewayM)} su ciclabile</span>`
+              : ''
+          }
           <span>⏱️ ${formatDuration(r.durationSec)}</span>
           <span>⛰️ +${r.elevationGainM} m</span>
           <span>🐜 ${Math.round(r.pheromoneScore * 100)}%</span>
@@ -975,10 +980,17 @@ export class AppController {
     const colony = this.routes.find((r) => r.trailParts?.length);
     if (!colony) return;
     try {
-      const ways = await fetchOnewaysAlong(colony.trailParts!);
-      colony.contraflowM = contraflowMeters(colony.trailParts!, ways);
+      const osm = await fetchOsmAlong(colony.trailParts!);
+      colony.contraflowM = contraflowMeters(colony.trailParts!, osm.oneways);
+      // Km su ciclabile della scia: tratti su strada (da BRouter) + tratti sulle tracce (da Overpass)
+      colony.cyclewayM = (colony.roadCyclewayM ?? 0) + alongWaysMeters(colony.trailParts!, osm.cycleways);
       if (new URLSearchParams(location.search).has('debug')) {
-        (window as unknown as Record<string, unknown>).__cicloContraflow = { ways: ways.length, meters: colony.contraflowM };
+        (window as unknown as Record<string, unknown>).__cicloContraflow = {
+          ways: osm.oneways.length,
+          meters: colony.contraflowM,
+          cycleways: osm.cycleways.length,
+          cyclewayM: colony.cyclewayM,
+        };
       }
       if (this.routes.includes(colony) && this.activeTab === 'plan') this.renderRoutesList();
     } catch {

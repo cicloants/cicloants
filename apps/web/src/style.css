@@ -567,6 +567,8 @@ input:focus, select:focus, textarea:focus {
   color: var(--muted);
   flex-wrap: wrap;
 }
+.route-meta .meta-cycle { color: #7c3aed; font-weight: 600; }
+.map-night .route-meta .meta-cycle { color: #c4b5fd; }
 
 .suggest-list {
   display: flex;

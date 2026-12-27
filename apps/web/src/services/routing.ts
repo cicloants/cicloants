@@ -222,6 +222,8 @@ async function fetchBrouterProfile(
         'track-length'?: string;
         'total-time'?: string;
         'filtered ascend'?: string;
+        /** Tabella per tratti: la prima riga sono i nomi delle colonne (Distance, WayTags…). */
+        messages?: string[][];
       };
     }>;
   };
@@ -234,6 +236,7 @@ async function fetchBrouterProfile(
   const distM = Number(feat?.properties?.['track-length']) || computeLength(coordinates);
   const durSec = Number(feat?.properties?.['total-time']) || distM / 4.2;
   const elevM = Number(feat?.properties?.['filtered ascend']) || 0;
+  const cyclewayM = cyclewayMetersFromMessages(feat?.properties?.messages);
 
   return {
     id: `brouter-${profile}`,
@@ -245,8 +248,28 @@ async function fetchBrouterProfile(
     elevationGainM: Math.max(0, Math.round(elevM)),
     pheromoneScore: 0,
     combinedScore: 0,
+    cyclewayM,
     steps: deriveStepsFromGeometry(coordinates, durSec),
   };
+}
+
+/** Pista ciclabile ufficiale: le stesse vie disegnate in viola sulla mappa. */
+export function isCyclewayTags(wayTags: string): boolean {
+  return /(^|\s)highway=cycleway(\s|$)/.test(wayTags) || /(^|\s)bicycle=designated(\s|$)/.test(wayTags);
+}
+
+/** Metri su ciclabile dalla tabella "messages" di BRouter (una riga per tratto con le sue etichette OSM). */
+export function cyclewayMetersFromMessages(messages?: string[][]): number | undefined {
+  if (!messages || messages.length < 2) return undefined;
+  const head = messages[0];
+  const di = head.indexOf('Distance');
+  const ti = head.indexOf('WayTags');
+  if (di < 0 || ti < 0) return undefined;
+  let m = 0;
+  for (const row of messages.slice(1)) {
+    if (isCyclewayTags(row[ti] ?? '')) m += Number(row[di]) || 0;
+  }
+  return m;
 }
 
 function computeLength(coords: LatLng[]): number {
@@ -307,15 +330,15 @@ export async function planColonyRoute(legs: ColonyLeg[]): Promise<PlannedRoute |
     legs.map(async (leg) => {
       if (leg.kind === 'trail') {
         const d = computeLength(leg.points);
-        return { coords: leg.points, distM: d, durSec: d / 4.2, elevM: 0 };
+        return { coords: leg.points, distM: d, durSec: d / 4.2, elevM: 0, cycleM: 0 };
       }
       const direct = haversineM(leg.from, leg.to);
       if (direct < 40) {
-        return { coords: [leg.from, leg.to], distM: direct, durSec: direct / 4.2, elevM: 0 };
+        return { coords: [leg.from, leg.to], distM: direct, durSec: direct / 4.2, elevM: 0, cycleM: 0 };
       }
       const r = await fetchBrouterProfile([leg.from, leg.to], 'trekking', '').catch(() => null);
       if (!r) return null;
-      return { coords: r.coordinates, distM: r.distanceM, durSec: r.durationSec, elevM: r.elevationGainM };
+      return { coords: r.coordinates, distM: r.distanceM, durSec: r.durationSec, elevM: r.elevationGainM, cycleM: r.cyclewayM ?? 0 };
     })
   );
   if (parts.some((p) => p === null)) return null;
@@ -323,7 +346,9 @@ export async function planColonyRoute(legs: ColonyLeg[]): Promise<PlannedRoute |
   let distM = 0;
   let durSec = 0;
   let elevM = 0;
-  for (const p of parts as Array<{ coords: LatLng[]; distM: number; durSec: number; elevM: number }>) {
+  let roadCycleM = 0;
+  for (const p of parts as Array<{ coords: LatLng[]; distM: number; durSec: number; elevM: number; cycleM: number }>) {
+    roadCycleM += p.cycleM;
     coordinates.push(...(coordinates.length ? p.coords.slice(1) : p.coords));
     distM += p.distM;
     durSec += p.durSec;
@@ -341,6 +366,7 @@ export async function planColonyRoute(legs: ColonyLeg[]): Promise<PlannedRoute |
     pheromoneScore: 0,
     combinedScore: 0,
     trailM: Math.round(trailM),
+    roadCyclewayM: roadCycleM,
     steps: deriveStepsFromGeometry(coordinates, durSec),
   };
 }

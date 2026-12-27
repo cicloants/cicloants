@@ -602,7 +602,8 @@ test('riquadri: ogni cella dentro la zona cade in uno dei riquadri elencati', ()
 });
 
 // ── Avviso contromano ──
-import { contraflowMeters } from '../apps/web/src/core/contraflow';
+import { alongWaysMeters, contraflowMeters } from '../apps/web/src/core/contraflow';
+import { cyclewayMetersFromMessages } from '../apps/web/src/services/routing';
 
 test('contromano: conta i metri contro il senso unico, non quelli nel verso giusto o di traverso', () => {
   // Senso unico verso est, lungo ~830 m
@@ -654,4 +655,23 @@ test('overview sums coarse cells into big hexagons (res 4–6)', () => {
     assert.ok(o[res].every(([h]) => h.length === 15));
   }
   assert.equal(o[4].length, 2); // Roma e Milano in due esagoni diversi
+});
+
+test('cycleway metres: from BRouter way tags and along trails', () => {
+  const msgs = [
+    ['Longitude', 'Latitude', 'Elevation', 'Distance', 'WayTags'],
+    ['1', '1', '0', '120', 'highway=residential oneway=yes'],
+    ['1', '1', '0', '300', 'highway=cycleway surface=asphalt'],
+    ['1', '1', '0', '80', 'highway=footway bicycle=designated'],
+    ['1', '1', '0', '50', 'highway=primary cycleway=lane'],
+  ];
+  assert.equal(cyclewayMetersFromMessages(msgs), 380);
+  assert.equal(cyclewayMetersFromMessages(undefined), undefined);
+  // scia di ~1 km verso est su una ciclabile disegnata da ovest a est e una scia che la attraversa
+  const lane = { pts: [{ lat: 41.9, lng: 12.48 }, { lat: 41.9, lng: 12.5 }] };
+  const along = [{ lat: 41.90003, lng: 12.485 }, { lat: 41.90003, lng: 12.497 }];
+  const m = alongWaysMeters([along], [lane]);
+  assert.ok(m > 900 && m < 1100, `lungo la ciclabile ${m}`);
+  const across = [{ lat: 41.895, lng: 12.49 }, { lat: 41.905, lng: 12.49 }];
+  assert.ok(alongWaysMeters([across], [lane]) < 30);
 });

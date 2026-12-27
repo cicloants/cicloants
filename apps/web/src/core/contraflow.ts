@@ -68,3 +68,34 @@ export function contraflowMeters(trails: LatLng[][], ways: OnewayWay[]): number 
   }
   return total;
 }
+
+/**
+ * Metri della scia che corrono lungo una pista ciclabile (in qualsiasi verso): stessa regola
+ * dell'avviso contromano (entro 10 m dall'asse e nella stessa direzione).
+ */
+export function alongWaysMeters(trails: LatLng[][], ways: OnewayWay[]): number {
+  if (ways.length === 0) return 0;
+  const segs: Array<{ a: LatLng; b: LatLng; dir: number }> = [];
+  for (const w of ways) {
+    for (let i = 1; i < w.pts.length; i++) {
+      if (haversineM(w.pts[i - 1], w.pts[i]) < 0.5) continue;
+      segs.push({ a: w.pts[i - 1], b: w.pts[i], dir: bearingDeg(w.pts[i - 1], w.pts[i]) });
+    }
+  }
+  let total = 0;
+  for (const trail of trails) {
+    const pts = densify(trail, 10);
+    for (let i = 1; i < pts.length; i++) {
+      const step = haversineM(pts[i - 1], pts[i]);
+      if (step < 1) continue;
+      const heading = bearingDeg(pts[i - 1], pts[i]);
+      const mid = { lat: (pts[i - 1].lat + pts[i].lat) / 2, lng: (pts[i - 1].lng + pts[i].lng) / 2 };
+      const on = segs.some((sg) => {
+        const along = angleDiff(heading, sg.dir);
+        return Math.min(along, 180 - along) <= MAX_ALIGN_DEG && pointSegmentM(mid, sg.a, sg.b) <= MAX_OFFSET_M;
+      });
+      if (on) total += step;
+    }
+  }
+  return total;
+}

@@ -120,6 +120,14 @@ export interface PlannedRoute {
   trailParts?: LatLng[][];
   /** Metri della scia contro il senso unico di OpenStreetMap (undefined = non ancora verificato). */
   contraflowM?: number;
+  /**
+   * Metri su piste ciclabili ufficiali di OpenStreetMap (highway=cycleway o bicycle=designated, le
+   * stesse in viola sulla mappa). Per la scia della colonia arriva dopo, con i dati di Overpass
+   * (undefined = non ancora noto).
+   */
+  cyclewayM?: number;
+  /** Solo per la scia della colonia: metri su ciclabile dei tratti su strada (calcolati da BRouter). */
+  roadCyclewayM?: number;
   coordinates: LatLng[];
   distanceM: number;
   durationSec: number;
