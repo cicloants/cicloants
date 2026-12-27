@@ -138,6 +138,8 @@ export class AppController {
   /** Tappe non ancora raggiunte durante la navigazione (per i ricalcoli fuori percorso). */
   private rideVias: LatLng[] = [];
   private repositioningDraftId: string | null = null;
+  /** Pianifica: il prossimo tocco sulla mappa crea un punto d'interesse invece di A/B. */
+  private placingPoi = false;
   private boundsTimer: number | null = null;
   private sheetSize: SheetSize = 'half';
   private webUpdateReady = false;
@@ -285,9 +287,14 @@ export class AppController {
           void localStore.savePoiDraft(draft).then(() => {
             this.mapView.setDraftPois(this.drafts);
             this.toast('Posizione della bozza aggiornata!');
-            this.openSheet('rides');
+            this.openSheet(this.activeTab === 'plan' ? 'plan' : 'rides');
           });
         }
+        return;
+      }
+      if (this.placingPoi) {
+        this.placingPoi = false;
+        void this.addPoiAt(pos);
         return;
       }
       // A pannello chiuso (come all'avvio) toccare la mappa imposta il punto e apre Pianifica
@@ -314,6 +321,13 @@ export class AppController {
         if (sheetClosed || this.activeTab !== 'plan') this.openSheet('plan');
         else this.renderSheetContent();
       }
+    };
+
+    // Sul computer: tasto destro sulla mappa = nuovo punto d'interesse in quel punto
+    this.mapView.onMapContextMenu = (pos) => {
+      if (this.inRideMode) return;
+      this.placingPoi = false;
+      void this.addPoiAt(pos);
     };
 
     this.mapView.onUpvotePoi = (poiId) => {
@@ -770,6 +784,14 @@ export class AppController {
         <button id="btn-calc-route" class="btn-primary">Calcola percorso</button>
       </div>
       <div id="routes-list"></div>
+      <div class="plan-poi">
+        <div class="plan-poi-head">
+          <strong>Punti d'interesse</strong>
+          <button id="btn-plan-poi" class="btn-secondary">${this.placingPoi ? 'Tocca la mappa… (annulla)' : '📍 Aggiungi sulla mappa'}</button>
+        </div>
+        <p class="hint">Fontanelle, pericoli, rampe, officine: tocca il pulsante e poi il punto sulla mappa. Dal computer basta il tasto destro sulla mappa.</p>
+        <div id="plan-poi-drafts"></div>
+      </div>
       <p class="hint plan-extra">Tocca la mappa per impostare A → B, oppure premi <strong>Pedala</strong> per registrare un'uscita libera: è così che si costruisce la mappa dei feromoni.</p>
     </div>`;
 
@@ -782,6 +804,14 @@ export class AppController {
     wrap.classList.toggle('plan-compact', !this.planExpanded && this.vias.length === 0 && this.routes.length === 0);
     wrap.addEventListener('focusin', expand);
     document.getElementById('btn-plan-more')!.addEventListener('click', expand);
+
+    document.getElementById('btn-plan-poi')!.addEventListener('click', () => {
+      this.placingPoi = !this.placingPoi;
+      if (this.placingPoi) this.toast('Tocca la mappa nel punto esatto del punto d’interesse.');
+      this.renderSheetContent();
+    });
+    const poiBox = document.getElementById('plan-poi-drafts')!;
+    for (const d of this.drafts.filter((x) => x.status === 'draft')) poiBox.appendChild(this.draftCard(d));
 
     const bindGeocode = (key: string, onPick: (r: { lat: number; lng: number; label: string }) => void) => {
       const inp = document.getElementById(`inp-${key}`) as HTMLInputElement;
@@ -2370,6 +2400,28 @@ export class AppController {
       await localStore.clearActiveRide();
       this.toast('Uscita salvata: la trovi in “Uscite”.');
     }
+  }
+
+  /** Nuovo punto d'interesse scelto sulla mappa (Pianifica o tasto destro): si completa in Pianifica. */
+  private async addPoiAt(pos: LatLng): Promise<void> {
+    const draft: PoiDraft = {
+      id: crypto.randomUUID(),
+      lat: pos.lat,
+      lng: pos.lng,
+      category: 'other',
+      note: '',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      status: 'draft',
+    };
+    await localStore.savePoiDraft(draft);
+    this.drafts.unshift(draft);
+    this.mapView.setDraftPois(this.drafts);
+    this.updateRidesBadge();
+    this.planExpanded = true;
+    this.openSheet('plan');
+    document.querySelector<HTMLSelectElement>('#plan-poi-drafts .card select')?.focus();
+    this.toast('Punto aggiunto: scegli il tipo, scrivi una descrizione e pubblicalo.');
   }
 
   private async dropQuickPoi(category: PoiCategory): Promise<void> {

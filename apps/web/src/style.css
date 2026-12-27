@@ -1404,6 +1404,10 @@ details.more > * + * { margin-top: 8px; }
 .plan-compact .plan-more { display: inline-block; }
 .plan-compact .plan-extra { display: none; }
 .plan-wrap { display: flex; flex-direction: column; gap: 12px; }
+.plan-poi { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.plan-poi .hint { margin: 0; }
+.plan-poi-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#plan-poi-drafts { display: flex; flex-direction: column; gap: 8px; }
 .here-link, .plan-more {
   align-self: flex-start;
   background: none;

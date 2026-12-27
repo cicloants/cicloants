@@ -143,6 +143,7 @@ export class BikeMapView {
   private boundsEmitted = false;
 
   onMapClick?: (pos: LatLng) => void;
+  onMapContextMenu?: (pos: LatLng) => void;
   onBoundsChange?: (viewport: MapViewport) => void;
   onUpvotePoi?: (poiId: string) => void;
 
@@ -200,6 +201,10 @@ export class BikeMapView {
 
     this.map.on('click', (e) => {
       this.onMapClick?.({ lat: e.lngLat.lat, lng: e.lngLat.lng });
+    });
+    this.map.on('contextmenu', (e) => {
+      e.preventDefault();
+      this.onMapContextMenu?.({ lat: e.lngLat.lat, lng: e.lngLat.lng });
     });
 
     this.map.on('moveend', () => this.emitBounds());
