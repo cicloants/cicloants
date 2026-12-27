@@ -13,7 +13,7 @@ const RADIO_BROWSER_MIRRORS = [
 ];
 
 /**
- * Radio preferite (in testa) + stazioni libere di riserva, usate anche se Radio Browser non risponde.
+ * Radio di partenza (preferite finché chi usa l'app non le toglie), disponibili anche se Radio Browser non risponde.
  * Nota: Radio Onda Rossa trasmette in OGG/Vorbis, che Safari su iPhone non riproduce.
  */
 export const FALLBACK_STATIONS: RadioStation[] = [
@@ -41,30 +41,6 @@ export const FALLBACK_STATIONS: RadioStation[] = [
     tags: 'indipendente, musica',
     bitrate: 128,
     country: 'Italy',
-  },
-  {
-    uuid: 'fallback-rp',
-    name: 'Radio Popolare',
-    url: 'https://livex.radiopopolare.it/radiopop2',
-    tags: 'news, musica, indipendente',
-    bitrate: 96,
-    country: 'Italy',
-  },
-  {
-    uuid: 'fallback-rai-r2',
-    name: 'Rai Radio 2',
-    url: 'https://icestreaming.rai.it/2.mp3',
-    tags: 'pop, intrattenimento',
-    bitrate: 128,
-    country: 'Italy',
-  },
-  {
-    uuid: 'fallback-fip',
-    name: 'FIP (France)',
-    url: 'https://icecast.radiofrance.fr/fip-midfi.mp3',
-    tags: 'eclettica, jazz, rock',
-    bitrate: 128,
-    country: 'France',
   },
 ];
 
