@@ -128,6 +128,11 @@ export interface PlannedRoute {
   cyclewayM?: number;
   /** Solo per la scia della colonia: metri su ciclabile dei tratti su strada (calcolati da BRouter). */
   roadCyclewayM?: number;
+  /**
+   * Tratti del percorso dove la colonia è già passata (nello stesso verso): disegnati a linea piena,
+   * il resto tratteggiato. Calcolati insieme al punteggio feromoni.
+   */
+  coveredParts?: LatLng[][];
   coordinates: LatLng[];
   distanceM: number;
   durationSec: number;

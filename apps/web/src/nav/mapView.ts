@@ -422,12 +422,22 @@ export class BikeMapView {
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': '#ffffff', 'line-width': 11, 'line-opacity': 0.92 },
     });
+    // Dove nessuna formica è ancora passata: tratteggio; dove c'è la scia della colonia: linea piena
     this.map.addLayer({
       id: 'route-line',
       type: 'line',
       source: 'route',
+      filter: ['!=', ['get', 'covered'], true],
+      layout: { 'line-join': 'round' },
+      paint: { 'line-color': '#0f766e', 'line-width': 5.5, 'line-opacity': 0.98, 'line-dasharray': [1.3, 0.9] },
+    });
+    this.map.addLayer({
+      id: 'route-covered',
+      type: 'line',
+      source: 'route',
+      filter: ['==', ['get', 'covered'], true],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: { 'line-color': '#0f766e', 'line-width': 6.5, 'line-opacity': 0.98 },
+      paint: { 'line-color': '#0f766e', 'line-width': 8, 'line-opacity': 1 },
     });
 
     this.map.addSource('recorded-track', {
@@ -662,12 +672,17 @@ export class BikeMapView {
       features: [
         {
           type: 'Feature',
-          properties: {},
+          properties: { covered: false },
           geometry: {
             type: 'LineString',
             coordinates: route.coordinates.map((c) => [c.lng, c.lat]),
           },
         },
+        ...(route.coveredParts ?? []).map((part) => ({
+          type: 'Feature' as const,
+          properties: { covered: true },
+          geometry: { type: 'LineString' as const, coordinates: part.map((c) => [c.lng, c.lat]) },
+        })),
       ],
     });
   }

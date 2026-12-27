@@ -149,6 +149,49 @@ export function scoreRoutePheromones(
   return count === 0 ? 0 : total / count;
 }
 
+/**
+ * I tratti del percorso già pedalati dalla colonia nello stesso verso (con la stessa tolleranza di
+ * ~20 m del punteggio). Buchi più corti di ~25 m si chiudono, tratti coperti più corti di ~15 m si
+ * ignorano: la linea non diventa un tratteggio a macchia di leopardo.
+ */
+export function coveredRouteParts(
+  coordinates: LatLng[],
+  cellsMap: Map<string, PheromoneCell>,
+  nowMs = Date.now()
+): LatLng[][] {
+  if (coordinates.length < 2 || cellsMap.size === 0) return [];
+  const pts = densify(coordinates, 8);
+  const covered = pts.map((pt, i) => {
+    const h3 = latLngToCell(pt.lat, pt.lng, PHEROMONE_H3_RES);
+    const heading = bearingDeg(pts[Math.max(0, i - 2)], pts[Math.min(pts.length - 1, i + 2)]);
+    for (const n of gridDisk(h3, 1)) {
+      const cell = cellsMap.get(n);
+      if (cell && decayedWeight(cell, nowMs) * directionFactor(cell.dirs, heading) > 0) return true;
+    }
+    return false;
+  });
+  // Chiude i buchi brevi (≤ 3 punti, ~25 m) tra due tratti coperti
+  for (let i = 1; i < covered.length; i++) {
+    if (covered[i] || !covered[i - 1]) continue;
+    let j = i;
+    while (j < covered.length && !covered[j]) j++;
+    if (j < covered.length && j - i <= 3) for (let k = i; k < j; k++) covered[k] = true;
+    i = j;
+  }
+  const parts: LatLng[][] = [];
+  let run: LatLng[] = [];
+  const flush = () => {
+    if (run.length >= 3) parts.push(run);
+    run = [];
+  };
+  for (let i = 0; i < pts.length; i++) {
+    if (covered[i]) run.push(pts[i]);
+    else flush();
+  }
+  flush();
+  return parts;
+}
+
 /** Ordina le alternative di percorso combinando distanza e saggezza collettiva tramite α ∈ [0, 1]. */
 export function rankRoutes(
   routes: PlannedRoute[],
@@ -167,7 +210,8 @@ export function rankRoutes(
       const distScore = route.distanceM > 0 ? minDist / route.distanceM : 0;
       const pheroScore = scoreRoutePheromones(route.coordinates, cellsMap, reference, now);
       const combined = (1 - clampedAlpha) * distScore + clampedAlpha * pheroScore;
-      return { ...route, pheromoneScore: pheroScore, combinedScore: combined };
+      const coveredParts = coveredRouteParts(route.coordinates, cellsMap, now);
+      return { ...route, pheromoneScore: pheroScore, combinedScore: combined, coveredParts };
     })
     .sort((a, b) => b.combinedScore - a.combinedScore);
 }

@@ -586,6 +586,9 @@ input:focus, select:focus, textarea:focus {
   color: var(--muted);
   flex-wrap: wrap;
 }
+.route-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.route-legend span { display: inline-block; width: 26px; height: 0; border-top: 6px solid #0f766e; border-radius: 3px; }
+.route-legend .rl-dash { border-top: 4px dashed #0f766e; border-radius: 0; margin-left: 10px; }
 .route-meta .meta-cycle { color: #7c3aed; font-weight: 600; }
 .map-night .route-meta .meta-cycle { color: #c4b5fd; }
 

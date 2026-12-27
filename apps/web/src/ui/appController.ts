@@ -956,6 +956,12 @@ export class AppController {
     const box = document.getElementById('routes-list');
     if (!box) return;
     box.innerHTML = '';
+    if (this.routes.length > 0) {
+      const legend = document.createElement('p');
+      legend.className = 'hint route-legend';
+      legend.innerHTML = '<span class="rl-solid"></span> già pedalato dalla colonia <span class="rl-dash"></span> nessuna formica ancora';
+      box.appendChild(legend);
+    }
     for (const r of this.routes) {
       const card = document.createElement('div');
       card.className = `card ${this.selectedRoute?.id === r.id ? 'selected' : ''}`;

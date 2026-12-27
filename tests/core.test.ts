@@ -675,3 +675,21 @@ test('cycleway metres: from BRouter way tags and along trails', () => {
   const across = [{ lat: 41.895, lng: 12.49 }, { lat: 41.905, lng: 12.49 }];
   assert.ok(alongWaysMeters([across], [lane]) < 30);
 });
+
+import { coveredRouteParts } from '../apps/web/src/core/pheromones';
+
+test('route parts covered by the colony: only where ants passed', () => {
+  // Percorso dritto verso est di ~600 m; la colonia è passata solo sui primi ~250 m
+  const route = Array.from({ length: 61 }, (_, i) => ({ lat: 41.9, lng: 12.47 + i * 0.00012 }));
+  const now = Date.now();
+  const cells = new Map<string, PheromoneCell>();
+  for (const p of route.slice(0, 25)) {
+    const h3 = llToCell(p.lat, p.lng, 12);
+    cells.set(h3, { h3, weight: 1, updatedAt: now });
+  }
+  const parts = coveredRouteParts(route, cells, now);
+  assert.equal(parts.length, 1);
+  const end = parts[0][parts[0].length - 1];
+  assert.ok(end.lng > 12.4715 && end.lng < 12.4735, `fine tratto coperto a ${end.lng}`);
+  assert.deepEqual(coveredRouteParts(route, new Map(), now), []);
+});
