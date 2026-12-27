@@ -399,7 +399,7 @@ export class BikeMapView {
           'source-layer': 'building',
           minzoom: 14,
           filter: ['!', ['has', 'hide_3d']],
-          layout: { visibility: this.mode === 'ride' ? 'visible' : 'none' },
+          layout: { visibility: this.mode === 'ride' && !this.ride2d ? 'visible' : 'none' },
           paint: {
             'fill-extrusion-base': ['get', 'render_min_height'],
             'fill-extrusion-height': ['get', 'render_height'],
@@ -468,6 +468,38 @@ export class BikeMapView {
     };
   }
 
+  /** Pedala in 2D: mappa vista dall'alto, sempre girata nel verso di marcia (niente edifici in rilievo). */
+  private ride2d = false;
+
+  private ridePitch(): number {
+    return this.ride2d ? 0 : 56;
+  }
+
+  /** Vista dall'alto: un po' più lontana, per vedere abbastanza strada davanti come in 3D. */
+  private rideZoomShift(): number {
+    return this.ride2d ? -0.6 : 0;
+  }
+
+  isRide2d(): boolean {
+    return this.ride2d;
+  }
+
+  setRide2d(on: boolean): void {
+    this.ride2d = on;
+    if (this.ready && this.map.getLayer('buildings-3d')) {
+      this.map.setLayoutProperty('buildings-3d', 'visibility', this.mode === 'ride' && !on ? 'visible' : 'none');
+    }
+    if (this.mode !== 'ride' || this.followPaused) return;
+    this.lastCamPos = null;
+    this.map.easeTo({
+      pitch: this.ridePitch(),
+      zoom: this.map.getZoom() + (on ? -0.6 : 0.6),
+      bearing: this.currentBearing,
+      padding: rideCameraPadding(),
+      duration: 450,
+    });
+  }
+
   /** Torna a seguire la bici (pulsante Ricentra, o da solo dopo un po'). */
   recenter(): void {
     if (this.followTimer) window.clearTimeout(this.followTimer);
@@ -481,8 +513,8 @@ export class BikeMapView {
       this.map.easeTo({
         center: [pos.lng, pos.lat],
         bearing: this.currentBearing,
-        pitch: 56,
-        zoom: 18.3,
+        pitch: this.ridePitch(),
+        zoom: 18.3 + this.rideZoomShift(),
         padding: rideCameraPadding(),
         duration: 500,
       });
@@ -504,15 +536,15 @@ export class BikeMapView {
     const ratio = mode === 'ride' ? Math.min(dpr, RIDE_PIXEL_RATIO) : dpr;
     if (this.map.getPixelRatio() !== ratio) this.map.setPixelRatio(ratio);
     if (this.ready && this.map.getLayer('buildings-3d')) {
-      this.map.setLayoutProperty('buildings-3d', 'visibility', mode === 'ride' ? 'visible' : 'none');
+      this.map.setLayoutProperty('buildings-3d', 'visibility', mode === 'ride' && !this.ride2d ? 'visible' : 'none');
     }
     if (mode === 'ride') {
       const targetBearing = headingDeg ?? this.currentBearing;
       this.currentBearing = targetBearing;
       this.map.easeTo({
         center: pos ? [pos.lng, pos.lat] : this.map.getCenter(),
-        pitch: 56,
-        zoom: 18.3,
+        pitch: this.ridePitch(),
+        zoom: 18.3 + this.rideZoomShift(),
         bearing: targetBearing,
         padding: rideCameraPadding(),
         duration: 650,
@@ -552,11 +584,11 @@ export class BikeMapView {
       this.currentBearing = lerpAngleDeg(this.currentBearing, headingDeg, 0.25);
       // Zoom dinamico: più stretto a basse velocità / svolte, leggermente più ampio in velocità
       // (un gradino più vicino del primo tentativo: in sella si vedeva tutto troppo da lontano)
-      const dynamicZoom = speedKmh > 25 ? 17.4 : speedKmh > 15 ? 18.0 : 18.5;
+      const dynamicZoom = (speedKmh > 25 ? 17.4 : speedKmh > 15 ? 18.0 : 18.5) + this.rideZoomShift();
       const camera = {
         center: [pos.lng, pos.lat] as [number, number],
         bearing: this.currentBearing,
-        pitch: 56,
+        pitch: this.ridePitch(),
         zoom: dynamicZoom,
         padding: rideCameraPadding(),
       };

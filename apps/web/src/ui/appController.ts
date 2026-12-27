@@ -337,6 +337,15 @@ export class AppController {
       document.getElementById('btn-recenter')!.classList.toggle('hidden', !paused);
     };
     document.getElementById('btn-recenter')!.addEventListener('click', () => this.mapView.recenter());
+    this.mapView.setRide2d(!!this.settings.ride2d);
+    this.updateViewButton();
+    document.getElementById('btn-view-2d')!.addEventListener('click', () => {
+      this.settings.ride2d = !this.settings.ride2d;
+      void localStore.saveSettings(this.settings);
+      this.mapView.setRide2d(this.settings.ride2d);
+      this.updateViewButton();
+      this.toast(this.settings.ride2d ? 'Mappa vista dall’alto (2D), sempre nel verso di marcia.' : 'Mappa inclinata (3D).');
+    });
 
     this.mapView.onUpvotePoi = (poiId) => {
       void this.handleUpvotePoi(poiId);
@@ -517,6 +526,16 @@ export class AppController {
   }
 
   /** Elenco radio: le preferite in testa; la stella mette o toglie una stazione dalle preferite. */
+  /** Il pulsante mostra la vista a cui si passa toccandolo. */
+  private updateViewButton(): void {
+    const btn = document.getElementById('btn-view-2d')!;
+    const to = this.settings.ride2d ? '3D' : '2D';
+    btn.textContent = to;
+    const label = this.settings.ride2d ? 'Passa alla mappa inclinata (3D)' : 'Passa alla mappa vista dall’alto (2D)';
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+  }
+
   private renderRadioStations(stations: RadioStation[]): void {
     const box = document.getElementById('radio-results')!;
     box.innerHTML = '';

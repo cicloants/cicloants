@@ -61,6 +61,7 @@ Il server applica già la formula corretta (il vecchio peso decade *prima* di so
   - Salvataggio continuo sul telefono, con ripresa dopo un crash o una chiusura del browser.
   - Pausa, e stop a doppio tocco contro gli urti sul manubrio.
   - Fix GPS imprecisi scartati, tratti in auto o in treno tagliati.
+  - Pulsante **2D/3D**: mappa inclinata con gli edifici, oppure vista dall'alto; in entrambi i casi girata nel verso di marcia.
   - Se sposti la mappa con le dita per guardare avanti, smette di seguirti finché non tocchi **Ricentra** (o dopo 30 secondi).
   - Risparmio batteria: mappa disegnata a densità ridotta, telecamera senza animazione sul dritto, feromoni scaricati una volta per un'area di 3 km.
   - A fine uscita scegli: **deposita feromoni** (con valutazione), **tieni privata** o **elimina**. L'invio è a blocchi e riprende da solo quando torna la rete.
