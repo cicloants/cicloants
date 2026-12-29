@@ -94,7 +94,7 @@ const SHARE_TRIM_M = 200;
 const GIRETTI_PANEL = `
       <div class="giretti-panel hidden" data-giretti-panel>
         <p class="hint"><b>Condividi su giretti</b>. <a href="https://giretti.gatti.ninja" target="_blank" rel="noopener">giretti</a> è un sito indipendente dove raccogliere, raccontare e condividere i propri giri: è fatto con il software libero <a href="https://wanderer.to" target="_blank" rel="noopener">Wanderer</a> e collegato al Fediverso (si segue anche da Mastodon). Serve un account su giretti, separato da CicloAnts.</p>
-        <p class="hint">Preparo il file GPX dell'uscita e apro giretti, dove lo carichi come nuovo giro: resta privato finché non decidi tu di renderlo pubblico.</p>
+        <p class="hint">Preparo il file GPX dell'uscita e apro giretti, dove lo carichi come nuovo giro. Lì scegli tu se tenerlo privato o renderlo pubblico.</p>
         <label class="check-row"><input type="checkbox" data-giretti-trim checked> Togli i primi e gli ultimi ${SHARE_TRIM_M} m (non si vede da dove parti e dove arrivi)</label>
         <div class="btn-row"><button class="btn-primary" data-giretti-go>Prepara il GPX e apri giretti</button></div>
       </div>`;
