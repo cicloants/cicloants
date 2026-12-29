@@ -693,3 +693,23 @@ test('route parts covered by the colony: only where ants passed', () => {
   assert.ok(end.lng > 12.4715 && end.lng < 12.4735, `fine tratto coperto a ${end.lng}`);
   assert.deepEqual(coveredRouteParts(route, new Map(), now), []);
 });
+
+import { trimTrackPointsEnds } from '../apps/web/src/core/privacy';
+
+test('sharing a ride: first and last 200 m removed, times and pauses kept', () => {
+  // ~1,1 km verso nord, un punto ogni ~11 m, con una pausa a metà
+  const pts: TrackPoint[] = Array.from({ length: 101 }, (_, i) => ({
+    lat: 41.9 + i * 0.0001,
+    lng: 12.5,
+    ts: 1_000_000 + i * 3000,
+    ...(i === 50 ? { segmentStart: true } : {}),
+  }));
+  const out = trimTrackPointsEnds(pts, 200);
+  assert.ok(out[0].lat > 41.9 + 0.0017 && out[0].lat < 41.9 + 0.0020, `inizio ${out[0].lat}`);
+  const last = out[out.length - 1];
+  assert.ok(last.lat < 41.91 - 0.0017 && last.lat > 41.91 - 0.0020, `fine ${last.lat}`);
+  assert.equal(out[0].segmentStart, undefined);
+  assert.equal(out.filter((p) => p.segmentStart).length, 1);
+  assert.equal(out[0].ts, pts.find((p) => p.lat === out[0].lat)!.ts);
+  assert.deepEqual(trimTrackPointsEnds(pts.slice(0, 20), 200), []);
+});

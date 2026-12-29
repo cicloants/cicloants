@@ -2,7 +2,7 @@ import teoriaMd from '../../../../docs/teoria.md?raw';
 import { encodePlusCode, formatDistance, formatDuration, haversineM } from '../core/geo';
 import { parseGpxTrackPoints, routeToGpx, trackToGpx } from '../core/gpx';
 import { rankRoutes } from '../core/pheromones';
-import { PHEROMONE_COARSE_RES, PHEROMONE_H3_RES, trackToDirectedCells } from '../core/privacy';
+import { PHEROMONE_COARSE_RES, PHEROMONE_H3_RES, trackToDirectedCells, trimTrackPointsEnds } from '../core/privacy';
 import { isDark, nextLightChange } from '../core/sun';
 import { checkForUpdate, installedBuild, openApkDownload, RELEASE_PAGE, type UpdateInfo } from '../services/updates';
 import { buildBackup, parseBackup, qrSvg, ridesToMerge, saveTextFile, scanQr } from '../services/transfer';
@@ -86,6 +86,17 @@ const STATUS_LABELS: Record<RideRecord['status'], string> = {
 
 /** Ogni quanto salvare la registrazione in corso (oltre che a pausa e passaggio in background). */
 const ACTIVE_RIDE_SAVE_MS = 20_000;
+
+/** Pagina di giretti (istanza Wanderer) dove si carica un nuovo giro da un file GPX. */
+const GIRETTI_UPLOAD_URL = 'https://giretti.gatti.ninja/trail/edit/new';
+/** Condividendo fuori da CicloAnts si tolgono di default i primi e gli ultimi metri (casa tua). */
+const SHARE_TRIM_M = 200;
+const GIRETTI_PANEL = `
+      <div class="giretti-panel hidden" data-giretti-panel>
+        <p class="hint"><b>Condividi su giretti</b>: preparo il file GPX dell'uscita e apro <a href="https://giretti.gatti.ninja" target="_blank" rel="noopener">giretti</a>, dove lo carichi come nuovo giro. Lì scegli tu se renderlo pubblico.</p>
+        <label class="check-row"><input type="checkbox" data-giretti-trim checked> Togli i primi e gli ultimi ${SHARE_TRIM_M} m (non si vede da dove parti e dove arrivi)</label>
+        <div class="btn-row"><button class="btn-primary" data-giretti-go>Prepara il GPX e apri giretti</button></div>
+      </div>`;
 
 /** In Pedala i feromoni si scaricano per almeno questa distanza (m) in ogni direzione dal centro. */
 const RIDE_PHERO_HALF_M = 1500;
@@ -1298,8 +1309,10 @@ export class AppController {
       <div class="btn-row">
         <button class="btn-secondary" data-act="show">Vedi sulla mappa</button>
         <button class="btn-secondary" data-act="gpx">GPX</button>
+        <button class="btn-secondary" data-act="giretti">Giretti</button>
         <button class="btn-danger" data-act="delete">Elimina</button>
-      </div>`;
+      </div>
+      ${GIRETTI_PANEL}`;
     card.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((b) =>
       b.addEventListener('click', async () => {
         r.quality = Number(b.dataset.q) as RideQuality;
@@ -1335,9 +1348,11 @@ export class AppController {
       <div class="btn-row">
         <button class="btn-secondary" data-act="show">Vedi</button>
         <button class="btn-secondary" data-act="gpx">GPX</button>
+        <button class="btn-secondary" data-act="giretti">Giretti</button>
         ${r.status === 'private' ? '<button class="btn-secondary" data-act="review">Deposita…</button>' : ''}
         <button class="btn-danger" data-act="delete">Elimina</button>
-      </div>`;
+      </div>
+      ${GIRETTI_PANEL}`;
     row.querySelector('[data-act="review"]')?.addEventListener('click', async () => {
       r.status = 'review';
       await localStore.saveRide(r);
@@ -1349,6 +1364,35 @@ export class AppController {
   }
 
   private bindRideCommon(el: HTMLElement, r: RideRecord): void {
+    // Condividi su giretti (Wanderer): si prepara il GPX e si apre la pagina per caricarlo.
+    // Niente password né account passano da CicloAnts: il caricamento lo fai tu su giretti.
+    const panel = el.querySelector<HTMLElement>('[data-giretti-panel]')!;
+    el.querySelector('[data-act="giretti"]')!.addEventListener('click', () => panel.classList.toggle('hidden'));
+    panel.querySelector('[data-giretti-go]')!.addEventListener('click', async () => {
+      const trim = panel.querySelector<HTMLInputElement>('[data-giretti-trim]')!.checked;
+      const pts = trim ? trimTrackPointsEnds(r.points, SHARE_TRIM_M) : r.points;
+      if (pts.length < 2) {
+        this.toast('Uscita troppo corta per toglierne inizio e fine: togli la spunta se vuoi condividerla intera.');
+        return;
+      }
+      const d = new Date(r.startedAt);
+      const stamp = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}`;
+      const gpx = trackToGpx(rideTitle(r), pts);
+      const file = `cicloants-${stamp}.gpx`;
+      if (isNativeApp()) {
+        // Prima si salva il file (menu Condividi › Salva in File), poi si apre giretti nel browser
+        await saveTextFile(file, gpx, 'application/gpx+xml');
+        const { Browser } = await import('@capacitor/browser');
+        await Browser.open({ url: GIRETTI_UPLOAD_URL });
+      } else {
+        // La nuova scheda va aperta subito (dentro il tocco), altrimenti il browser la blocca
+        window.open(GIRETTI_UPLOAD_URL, '_blank', 'noopener');
+        await saveTextFile(file, gpx, 'application/gpx+xml');
+      }
+      panel.classList.add('hidden');
+      this.toast(`GPX pronto (${file}): su giretti caricalo come nuovo giro.`, 6000);
+    });
+
     el.querySelector('[data-act="rename"]')!.addEventListener('click', async () => {
       const name = prompt('Nome dell’uscita (vuoto = data e ora):', rideTitle(r));
       if (name === null) return;

@@ -1,7 +1,7 @@
 import { latLngToCell } from 'h3-js';
 import { bearingDeg, haversineM } from './geo';
 import { densify } from './track';
-import type { LatLng } from './types';
+import type { LatLng, TrackPoint } from './types';
 
 /**
  * Risoluzione H3 dei feromoni: res 12 ≈ esagoni con lato ~11 m.
@@ -163,4 +163,29 @@ export function trackToDirectedCells(
 
 function isSegmentList(input: LatLng[] | LatLng[][]): input is LatLng[][] {
   return input.length > 0 && Array.isArray(input[0]);
+}
+
+/**
+ * Per condividere un'uscita fuori da CicloAnts (GPX, giretti…): toglie i primi e gli ultimi
+ * `trimMeters` misurati lungo la traccia, così non si vede da dove si parte e dove si arriva.
+ * Tiene orari e tratti (le pause restano pause). Se l'uscita è troppo corta restituisce [].
+ */
+export function trimTrackPointsEnds(points: TrackPoint[], trimMeters = 200): TrackPoint[] {
+  if (trimMeters <= 0) return points.slice();
+  const cut = (pts: TrackPoint[]): number => {
+    let d = 0;
+    for (let i = 1; i < pts.length; i++) {
+      if (!pts[i].segmentStart) d += haversineM(pts[i - 1], pts[i]);
+      if (d >= trimMeters) return i;
+    }
+    return pts.length;
+  };
+  const start = cut(points);
+  // Da dietro: si misura sulla traccia rovesciata (il "nuovo tratto" sta sul punto successivo)
+  const rev = points.map((p, i) => ({ ...p, segmentStart: points[i + 1]?.segmentStart ?? false })).reverse();
+  const end = points.length - cut(rev);
+  if (end - start < 2) return [];
+  const out = points.slice(start, end).map((p) => ({ ...p }));
+  delete out[0].segmentStart;
+  return out;
 }

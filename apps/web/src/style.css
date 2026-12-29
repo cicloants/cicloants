@@ -1452,3 +1452,10 @@ details.more > * + * { margin-top: 8px; }
 .advanced > summary::after { content: '▸'; color: var(--muted); }
 .advanced[open] > summary::after { content: '▾'; }
 .advanced[open] { display: flex; flex-direction: column; gap: 10px; }
+
+/* Uscite: condividi su giretti */
+.giretti-panel { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; gap: 8px; }
+.giretti-panel.hidden { display: none; }
+.giretti-panel .hint { margin: 0; }
+.giretti-panel .check-row { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
+.giretti-panel .check-row input { margin-top: 3px; }
