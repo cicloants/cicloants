@@ -5,7 +5,7 @@
 CicloAnts è **libera, anonima (zero dati personali), senza abbonamenti** e pensata per uno **smartphone montato sul manubrio**.
 
 - **App web (PWA):** https://cicloants.pages.dev/
-- **App Android** (registra anche a schermo spento): [scarica l'APK di sviluppo](https://github.com/cicloants/cicloants/releases/tag/dev)
+- **App Android** (registra anche a schermo spento): [scarica l'APK](https://github.com/cicloants/cicloants/releases/latest) (o [quello di sviluppo](https://github.com/cicloants/cicloants/releases/tag/dev), aggiornato a ogni modifica)
 - **iPhone:** si usa dal browser (Safari). Conviene aggiungerla alla schermata Home (Condividi › Aggiungi alla schermata Home). Durante l'uscita non bloccare lo schermo: iPhone ferma il GPS delle pagine web a schermo spento.
 - **API:** https://cicloants-api.cicloants.workers.dev/api/health
 
@@ -104,7 +104,7 @@ npm run backend:dev
 
 ### App Android
 
-La PWA viene impacchettata con **Capacitor 6**. La registrazione in background usa `@capacitor-community/background-geolocation`, un servizio in primo piano con notifica fissa. A ogni push su `main` GitHub Actions compila l'APK e lo pubblica nella release [`dev`](https://github.com/cicloants/cicloants/releases/tag/dev). Dettagli in [docs/android-apk.md](docs/android-apk.md).
+La PWA viene impacchettata con **Capacitor 6**. La registrazione in background usa `@capacitor-community/background-geolocation`, un servizio in primo piano con notifica fissa. A ogni push su `main` GitHub Actions compila l'APK e lo pubblica nella release [`dev`](https://github.com/cicloants/cicloants/releases/tag/dev); le versioni principali si pubblicano a mano col workflow *Pubblica versione*. Dettagli in [docs/android-apk.md](docs/android-apk.md).
 
 ### Deploy (GitHub Actions)
 

@@ -4,7 +4,7 @@ import { parseGpxTrackPoints, routeToGpx, trackToGpx } from '../core/gpx';
 import { rankRoutes } from '../core/pheromones';
 import { PHEROMONE_COARSE_RES, PHEROMONE_H3_RES, trackToDirectedCells, trimTrackPointsEnds } from '../core/privacy';
 import { isDark, nextLightChange } from '../core/sun';
-import { checkForUpdate, installedBuild, openApkDownload, RELEASE_PAGE, type UpdateInfo } from '../services/updates';
+import { checkForUpdate, installedBuild, openApkDownload, RELEASE_PAGE, type UpdateChannel, type UpdateInfo } from '../services/updates';
 import { buildBackup, parseBackup, qrSvg, ridesToMerge, saveTextFile, scanQr } from '../services/transfer';
 import { cleanTrack, trackStats } from '../core/track';
 import type {
@@ -1783,10 +1783,14 @@ export class AppController {
 
   // ── Aggiornamenti dell'app Android ──
 
+  private updateChannel(): UpdateChannel {
+    return this.settings.updateChannel === 'dev' ? 'dev' : 'main';
+  }
+
   private async maybeNotifyUpdate(force = false): Promise<void> {
     let info: UpdateInfo | null;
     try {
-      info = await checkForUpdate(force);
+      info = await checkForUpdate(this.updateChannel(), force);
     } catch (err) {
       if (force) this.toast(err instanceof Error ? err.message : 'Controllo non riuscito');
       return;
@@ -1822,8 +1826,9 @@ export class AppController {
     const when = info.publishedAt ? new Date(info.publishedAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' }) : '';
     const card = this.openModal(`
       <div class="onboarding-art">⬆️🐜</div>
-      <h2>Nuova versione disponibile</h2>
+      <h2>${info.version ? `CicloAnts ${escapeHtml(info.version)}` : 'Nuova versione disponibile'}</h2>
       <p>È uscita la build <b>${info.latestBuild}</b>${when ? ` (${when})` : ''}; tu hai la <b>${info.installedBuild}</b>.</p>
+      ${info.notes ? `<div class="update-notes"><strong>Cosa cambia</strong><p>${escapeHtml(info.notes)}</p></div>` : ''}
       <p class="hint">Si installa sopra quella attuale: uscite, profilo e impostazioni restano. Dopo il download tocca il file per installarlo.</p>
       <div class="btn-row">
         <button id="btn-upd-later" class="btn-secondary">Più tardi</button>
@@ -2139,7 +2144,7 @@ export class AppController {
         }</p>
         ${this.addToHomeHint()}
         <div class="btn-row">
-          ${isNativeApp() || isIOS() ? '' : '<a class="btn-secondary btn-link" href="https://github.com/cicloants/cicloants/releases/tag/dev" target="_blank" rel="noopener">Scarica l’app Android</a>'}
+          ${isNativeApp() || isIOS() ? '' : `<a class="btn-secondary btn-link" href="${RELEASE_PAGE.main}" target="_blank" rel="noopener">Scarica l’app Android</a>`}
           <button id="btn-replay-onboarding" class="btn-secondary">Rivedi l’introduzione</button>
         </div>
       </div>
@@ -2148,7 +2153,15 @@ export class AppController {
         isNativeApp()
           ? `<div class="card">
         <strong>App</strong>
-        <p class="hint">Versione installata: build <b id="app-build">…</b>. All'apertura l'app ti avvisa se ne è uscita una nuova. <a href="${RELEASE_PAGE}" target="_blank" rel="noopener">Pagina dei download</a></p>
+        <p class="hint">Versione installata: build <b id="app-build">…</b>.</p>
+        <label class="field">
+          <span>Avvisami degli aggiornamenti</span>
+          <select id="inp-update-channel">
+            <option value="main" ${this.updateChannel() === 'main' ? 'selected' : ''}>Solo versioni principali</option>
+            <option value="dev" ${this.updateChannel() === 'dev' ? 'selected' : ''}>Ogni modifica (sviluppo)</option>
+          </select>
+        </label>
+        <p class="hint">Le versioni principali escono di rado e sono già provate. Con “ogni modifica” provi subito le novità, ma ti capiterà di aggiornare anche più volte al giorno. <a id="lnk-release-page" href="${RELEASE_PAGE[this.updateChannel()]}" target="_blank" rel="noopener">Pagina dei download</a></p>
         <div class="btn-row"><button id="btn-check-update" class="btn-secondary">Controlla aggiornamenti</button></div>
       </div>`
           : ''
@@ -2179,6 +2192,13 @@ export class AppController {
 
     document.getElementById('btn-save-alias')!.addEventListener('click', () => void this.saveAlias());
     document.getElementById('btn-check-update')?.addEventListener('click', () => void this.maybeNotifyUpdate(true));
+    document.getElementById('inp-update-channel')?.addEventListener('change', (e) => {
+      this.settings.updateChannel = (e.target as HTMLSelectElement).value === 'dev' ? 'dev' : 'main';
+      void localStore.saveSettings(this.settings);
+      const link = document.getElementById('lnk-release-page') as HTMLAnchorElement | null;
+      if (link) link.href = RELEASE_PAGE[this.updateChannel()];
+      this.toast(this.updateChannel() === 'dev' ? 'Ti avviserò a ogni modifica.' : 'Ti avviserò solo per le versioni principali.');
+    });
     void installedBuild().then((b) => {
       const el = document.getElementById('app-build');
       if (el) el.textContent = b === null ? '?' : String(b);

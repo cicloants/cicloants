@@ -1,0 +1,70 @@
+name: Pubblica versione
+
+# Promuove l'APK di sviluppo attuale (release "dev", già provato) a VERSIONE PRINCIPALE:
+# una release GitHub normale, che diventa la "latest". Non ricompila niente.
+# L'app con il canale "Solo versioni principali" (predefinito) avvisa solo di queste.
+# ATTENZIONE: l'app legge "(build N)" dal titolo e le note dal corpo fino alla riga "---"
+# (apps/web/src/services/updates.ts): non cambiare questi formati.
+
+on:
+  workflow_dispatch:
+    inputs:
+      versione:
+        description: 'Numero di versione, es. 1.1'
+        required: true
+      note:
+        description: 'Cosa cambia (va a capo con " / ")'
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Pubblica la versione principale
+    runs-on: ubuntu-latest
+    steps:
+      - name: Promuovi l'APK dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          VERSIONE: ${{ inputs.versione }}
+          NOTE: ${{ inputs.note }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$VERSIONE" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
+            echo "::error::Versione non valida: usa numeri come 1.1 o 1.1.1"; exit 1
+          fi
+          TAG="v$VERSIONE"
+          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            echo "::error::La versione $VERSIONE esiste già"; exit 1
+          fi
+          TITLE=$(gh api "repos/$REPO/releases/tags/dev" --jq .name)
+          COMMIT=$(gh api "repos/$REPO/releases/tags/dev" --jq .target_commitish)
+          BUILD=$(echo "$TITLE" | sed -nE 's/.*\(build ([0-9]+)\).*/\1/p')
+          if [ -z "$BUILD" ]; then echo "::error::Numero di build non trovato in: $TITLE"; exit 1; fi
+          gh release download dev -R "$REPO" -p CicloAnts-dev.apk
+          mv CicloAnts-dev.apk CicloAnts.apk
+
+          CHANGES=$(printf '%s' "$NOTE" | sed 's# / #\n#g')
+          {
+            printf '%s\n\n---\n\n' "$CHANGES"
+            echo "**Installazione:** apri questa pagina dal telefono Android, scarica **CicloAnts.apk** e aprilo (la prima volta Android chiede di consentire l'installazione da browser/file)."
+            echo
+            echo "**Aggiornamento:** scarica e installa di nuovo l'APK: si installa sopra la versione precedente e le uscite salvate restano. Di solito non serve: l'app ti avvisa da sola."
+            echo
+            echo "L'app registra le uscite anche **a schermo spento** (notifica fissa \"CicloAnts sta registrando\"). Se il telefono interrompe la registrazione, togli CicloAnts dall'ottimizzazione batteria."
+            echo
+            echo "Build $BUILD, commit $COMMIT."
+          } > notes.md
+
+          gh release create "$TAG" CicloAnts.apk -R "$REPO" \
+            --target "$COMMIT" \
+            --latest \
+            --title "CicloAnts $VERSIONE (build $BUILD)" \
+            --notes-file notes.md
+          echo "Pubblicata CicloAnts $VERSIONE (build $BUILD)" >> "$GITHUB_STEP_SUMMARY"

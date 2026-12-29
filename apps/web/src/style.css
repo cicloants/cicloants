@@ -1460,3 +1460,7 @@ details.more > * + * { margin-top: 8px; }
 .giretti-panel .check-row { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
 .giretti-panel .check-row { justify-content: flex-start; text-align: left; cursor: pointer; }
 .giretti-panel .check-row input { flex: 0 0 auto; width: 20px; height: 20px; min-height: 0; margin: 1px 0 0; padding: 0; border: 0; box-shadow: none; accent-color: var(--primary); }
+
+/* Note "cosa cambia" nella finestra di aggiornamento */
+.update-notes { text-align: left; background: rgba(15, 118, 110, 0.08); border-radius: 10px; padding: 10px 12px; margin: 8px 0; max-height: 40vh; overflow-y: auto; }
+.update-notes p { white-space: pre-line; margin: 4px 0 0; }

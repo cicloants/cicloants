@@ -155,7 +155,7 @@ jobs:
         working-directory: apps/web/android
         env:
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: 2.1-dev.${{ github.run_number }}
+          VERSION_NAME: build ${{ github.run_number }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: cicloants
         run: ./gradlew assembleDebug --no-daemon --stacktrace
@@ -172,7 +172,7 @@ jobs:
             --target "${{ github.sha }}" \
             --prerelease \
             --title "CicloAnts — app Android di sviluppo (build ${{ github.run_number }})" \
-            --notes "APK di sviluppo generato automaticamente dal commit ${{ github.sha }}.
+            --notes "APK di sviluppo generato automaticamente dal commit ${{ github.sha }}: cambia a ogni modifica. Per la versione principale, già provata, vai su https://github.com/cicloants/cicloants/releases/latest
 
           **Installazione:** apri questa pagina dal telefono Android, scarica **CicloAnts-dev.apk** e aprilo (la prima volta Android chiede di consentire l'installazione da browser/file).
 
