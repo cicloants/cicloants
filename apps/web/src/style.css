@@ -1458,4 +1458,5 @@ details.more > * + * { margin-top: 8px; }
 .giretti-panel.hidden { display: none; }
 .giretti-panel .hint { margin: 0; }
 .giretti-panel .check-row { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
-.giretti-panel .check-row input { margin-top: 3px; }
+.giretti-panel .check-row { justify-content: flex-start; text-align: left; cursor: pointer; }
+.giretti-panel .check-row input { flex: 0 0 auto; width: 20px; height: 20px; min-height: 0; margin: 1px 0 0; padding: 0; border: 0; box-shadow: none; accent-color: var(--primary); }

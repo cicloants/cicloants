@@ -1310,7 +1310,7 @@ export class AppController {
       <div class="btn-row">
         <button class="btn-secondary" data-act="show">Vedi sulla mappa</button>
         <button class="btn-secondary" data-act="gpx">GPX</button>
-        <button class="btn-secondary" data-act="giretti">Giretti</button>
+        <button class="btn-secondary" data-act="giretti">Condividi</button>
         <button class="btn-danger" data-act="delete">Elimina</button>
       </div>
       ${GIRETTI_PANEL}`;
@@ -1349,7 +1349,7 @@ export class AppController {
       <div class="btn-row">
         <button class="btn-secondary" data-act="show">Vedi</button>
         <button class="btn-secondary" data-act="gpx">GPX</button>
-        <button class="btn-secondary" data-act="giretti">Giretti</button>
+        <button class="btn-secondary" data-act="giretti">Condividi</button>
         ${r.status === 'private' ? '<button class="btn-secondary" data-act="review">Deposita…</button>' : ''}
         <button class="btn-danger" data-act="delete">Elimina</button>
       </div>
