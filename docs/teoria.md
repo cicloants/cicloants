@@ -127,7 +127,7 @@ La scala è **logaritmica e relativa** alla zona che stai guardando: il rosso co
 
 ## Il Formicaio: il lato gioco
 
-Nella scheda **Formicaio** trovi le tue statistiche e la classifica delle formiche cicliste:
+Nella scheda **Comunità**, il Formicaio, trovi le tue statistiche e la classifica delle formiche cicliste:
 
 - **km depositati**, calcolati dal server dalle celle depositate (circa 16 m di percorso per cella), quindi non si possono "dichiarare";
 - **uscite** depositate;

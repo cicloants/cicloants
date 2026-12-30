@@ -599,7 +599,7 @@ export class AppController {
       plan: 'Pianifica percorso',
       ride: 'Pedala',
       rides: 'Le tue uscite',
-      colony: 'Formicaio',
+      colony: 'Formicaio – la nostra comunità',
       profile: 'Profilo e impostazioni',
       info: 'Come funziona',
     };
