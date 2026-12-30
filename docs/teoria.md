@@ -41,7 +41,7 @@ Tutto parte dalle uscite registrate. Quando premi **Pedala**, CicloAnts registra
 - i tratti a velocità impossibili per una bici (oltre 60 km/h: salti GPS, auto, treno) vengono tagliati;
 - puoi mettere in **pausa**: la traccia riprende come tratto separato, senza inventare il pezzo nel mezzo.
 
-**La traccia non viene agganciata alle strade.** È una scelta voluta: se passi sul marciapiede, contromano su una via a senso unico, su una rampa o in un parco, è esattamente quell'informazione che serve. Agganciare la traccia alla carreggiata più vicina cancellerebbe le scorciatoie che le mappe ufficiali non conoscono.
+**La traccia non viene agganciata alle strade.** È una scelta voluta: se passi sul marciapiede, contromano su una via a senso unico, su una rampa abusiva o in un parco, è esattamente quell'informazione che serve. Agganciare la traccia alla carreggiata più vicina cancellerebbe le scorciatoie che le mappe ufficiali non conoscono.
 
 A fine uscita decidi tu cosa farne:
 

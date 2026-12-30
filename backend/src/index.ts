@@ -149,7 +149,7 @@ export default {
 
     try {
       if (path === '/api/health' && request.method === 'GET') {
-        return json({ ok: true, service: 'cicloants-api-v2', zeroPii: true }, env);
+        return json({ ok: true, service: 'cicloants-api', zeroPii: true }, env);
       }
 
       // Modulo di contatto del sito: il messaggio diventa una issue in un repository GitHub privato
