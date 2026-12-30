@@ -248,7 +248,7 @@ export class AppController {
           // "Pedala" = uscita libera; per seguire un percorso si usa "Naviga" nella scheda del percorso
           this.selectedRoute = null;
           this.mapView.setRoute(null);
-          void this.enterRideMode();
+          this.beforeFirstRide(() => void this.enterRideMode());
         } else {
           this.openSheet(tab);
         }
@@ -428,7 +428,14 @@ export class AppController {
 
     this.navigator.onTrackChange = (track, paused) => this.onTrackChange(track, paused);
     this.navigator.onSpeak = () => this.radio.duck(3200);
-    this.navigator.onError = (msg) => this.toast(msg);
+    this.navigator.onError = (msg) => {
+      // Posizione negata a inizio uscita: niente "GPS…" infinito, si torna indietro e si spiega come attivarla
+      if (this.inRideMode && msg.startsWith('Permesso posizione negato') && this.navigator.getTrack().length === 0) {
+        void this.abortRideNoLocation();
+        return;
+      }
+      this.toast(msg);
+    };
     this.navigator.onOffRouteReroute = (from, destination) => {
       void this.handleAutoReroute(from, destination);
     };
@@ -1039,7 +1046,7 @@ export class AppController {
       card.querySelector('[data-go]')!.addEventListener('click', () => {
         this.selectedRoute = r;
         this.mapView.setRoute(r);
-        void this.enterRideMode();
+        this.beforeFirstRide(() => void this.enterRideMode());
       });
       box.appendChild(card);
     }
@@ -1189,7 +1196,8 @@ export class AppController {
       return;
     }
     const res: PheromoneResolution = vp.zoom >= FINE_PHEROMONE_MIN_ZOOM ? PHEROMONE_H3_RES : PHEROMONE_COARSE_RES;
-    if (res === PHEROMONE_H3_RES && !this.inRideMode) this.showTipOnce('map');
+    // Non sopra la scelta di fine uscita (Uscite): si mostra la prossima volta che la mappa si carica
+    if (res === PHEROMONE_H3_RES && !this.inRideMode && this.activeTab !== 'rides') this.showTipOnce('map');
     const last = this.lastPheroFetch;
     // In sella si riscarica solo uscendo dall'area già scaricata: ogni scaricamento accende la rete
     // mobile, che consuma molta batteria (la mappa resta comunque aggiornata ogni 10 minuti)
@@ -1856,7 +1864,7 @@ export class AppController {
    * (e subito dopo, su iPhone, come non far fermare la registrazione). Restituisce true se l'ha mostrata;
    * `then` parte quando la si chiude.
    */
-  private showTipOnce(key: 'profile' | 'map' | 'sos' | 'iphone', then?: () => void): boolean {
+  private showTipOnce(key: 'profile' | 'map' | 'sos' | 'iphone' | 'android', then?: () => void): boolean {
     if (!this.settings.onboardingDone || this.settings.tipsSeen?.includes(key)) return false;
     if (!document.getElementById('modal')!.classList.contains('hidden')) return false; // si riproverà
     const tips: Record<typeof key, string> = {
@@ -1880,6 +1888,12 @@ export class AppController {
         <h2>Su iPhone</h2>
         <p>iPhone ferma il GPS delle pagine web quando lo schermo si spegne: durante l'uscita <b>non bloccarlo</b> con il tasto laterale. Noi lo teniamo acceso; se si spegne lo stesso, metti <i>Blocco automatico</i> su <i>Mai</i> in Impostazioni › Schermo e luminosità.</p>
         ${this.addToHomeHint()}`,
+      android: `
+        <div class="onboarding-art">📱</div>
+        <h2>Nel browser, schermo acceso</h2>
+        <p>Il browser ferma il GPS quando lo schermo si spegne: durante l'uscita <b>non bloccarlo</b> con il tasto laterale (noi lo teniamo acceso).</p>
+        <p>Per registrare anche con il telefono in tasca e lo schermo spento, installa l'<b>app Android</b>: è gratis.</p>
+        <p><a class="btn-secondary btn-link" href="${RELEASE_PAGE.main}" target="_blank" rel="noopener">Scarica l'app Android</a></p>`,
     };
     this.settings.tipsSeen = [...(this.settings.tipsSeen ?? []), key];
     void localStore.saveSettings(this.settings);
@@ -2286,13 +2300,25 @@ export class AppController {
 
   // ───────────────────────────── Pedala / registrazione ─────────────────────────────
 
+  /**
+   * Alla prima uscita le spiegazioni (SOS, e nel browser il GPS a schermo spento) si leggono
+   * PRIMA di partire, non a registrazione già avviata. Poi si parte.
+   */
+  private beforeFirstRide(start: () => void): void {
+    const queue: Array<'sos' | 'iphone' | 'android'> = ['sos'];
+    if (!isNativeApp() && isIOS()) queue.push('iphone');
+    else if (!isNativeApp() && /Android/i.test(navigator.userAgent)) queue.push('android');
+    const next = (): void => {
+      const key = queue.shift();
+      if (!key) return start();
+      if (!this.showTipOnce(key, next)) next();
+    };
+    next();
+  }
+
   private async enterRideMode(resume?: ActiveRide): Promise<void> {
     if (this.inRideMode) return;
     this.inRideMode = true;
-    const iphoneTip = () => {
-      if (isIOS() && !isNativeApp()) this.showTipOnce('iphone');
-    };
-    if (!this.showTipOnce('sos', iphoneTip)) iphoneTip();
     document.getElementById('app')!.classList.add('in-ride');
     document.getElementById('sheet')!.classList.add('hidden');
     document.getElementById('tab-bar')!.classList.add('hidden');
@@ -2446,7 +2472,24 @@ export class AppController {
     }, 3100);
   }
 
-  private async exitRideMode(): Promise<void> {
+  private async abortRideNoLocation(): Promise<void> {
+    await this.exitRideMode(true);
+    const how = isNativeApp()
+      ? 'Apri <b>Impostazioni › App › CicloAnts › Autorizzazioni › Posizione</b> e scegli <b>Consenti solo mentre l’app è in uso</b>.'
+      : isIOS()
+        ? 'Apri <b>Impostazioni › Privacy e sicurezza › Localizzazione</b>: attivala e, in <b>Siti web di Safari</b>, scegli <b>Mentre usi l’app</b>. Poi in Safari tocca <b>aA</b> › <b>Impostazioni sito web</b> › <b>Posizione</b> › <b>Consenti</b> e ricarica la pagina.'
+        : 'Tocca l’icona accanto all’indirizzo della pagina (il lucchetto o le impostazioni del sito), consenti la <b>Posizione</b> e ricarica la pagina. Controlla anche che la posizione del telefono sia attiva.';
+    const card = this.openModal(`
+      <div class="onboarding-art">📍</div>
+      <h2>Serve la posizione</h2>
+      <p>Senza posizione CicloAnts non può registrare l'uscita, per questo non è partita.</p>
+      <p class="hint">${how}</p>
+      <p class="hint">La posizione non lascia il telefono: al server arrivano solo celle anonime, e solo se depositi l'uscita.</p>
+      <div class="btn-row"><button id="btn-noloc-ok" class="btn-primary">Capito</button></div>`);
+    card.querySelector('#btn-noloc-ok')!.addEventListener('click', () => this.closeModal());
+  }
+
+  private async exitRideMode(silent = false): Promise<void> {
     const track = this.navigator.getTrack();
     this.navigator.stop();
     this.inRideMode = false;
@@ -2468,7 +2511,7 @@ export class AppController {
       this.openSheet('rides');
     } else {
       this.mapView.setRecordedTrack([]);
-      this.toast('Nessun punto GPS registrato.');
+      if (!silent) this.toast('Nessun punto GPS registrato.');
       this.openSheet('plan');
     }
   }
