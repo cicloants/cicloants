@@ -851,7 +851,7 @@ export default {
 
         // Cruscotto privato (apps/web/public/cruscotto.html): formiche, attività e andamento giorno per giorno
         if (path === '/api/admin/cruscotto' && request.method === 'GET') {
-          const [ids, days, pois] = await Promise.all([
+          const [ids, days, pois, deposits] = await Promise.all([
             env.DB.prepare(
               `SELECT substr(i.public_key_hash, 1, 8) AS id, i.alias, i.created_at AS createdAt, i.banned_at AS bannedAt,
                       s.km, s.rides, s.cells, s.pioneer_cells AS pioneer, s.best_ride_km AS bestRideKm, s.updated_at AS lastRideAt,
@@ -867,8 +867,20 @@ export default {
                GROUP BY period ORDER BY period`
             ).all(),
             env.DB.prepare(`SELECT count(*) AS n FROM pois`).first<{ n: number }>(),
+            // Depositi degli ultimi 30 giorni (deposit_log non va oltre): km per giorno e uscite in cronologia
+            env.DB.prepare(
+              `SELECT substr(l.public_key_hash, 1, 8) AS id, i.alias, l.created_at AS at, l.ride_id AS rideId,
+                      round(json_array_length(l.cells) * ?, 3) AS km
+               FROM deposit_log l LEFT JOIN anon_identities i ON i.public_key_hash = l.public_key_hash
+               ORDER BY l.created_at`
+            )
+              .bind(KM_PER_CELL)
+              .all(),
           ]);
-          return json({ now, identities: ids.results ?? [], days: days.results ?? [], pois: pois?.n ?? 0 }, env);
+          return json(
+            { now, identities: ids.results ?? [], days: days.results ?? [], pois: pois?.n ?? 0, deposits: deposits.results ?? [] },
+            env
+          );
         }
 
         const body = (await readJson<{ hash?: unknown; alias?: unknown; revert?: unknown }>(request)) ?? {};

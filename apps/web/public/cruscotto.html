@@ -94,7 +94,7 @@
 
   <section class="card chart">
     <h2>Km pedalati ogni giorno</h2>
-    <p class="hint">Km depositati dalla colonia (calcolati dal server dalle celle), per giorno.</p>
+    <p class="hint">Km depositati dalla colonia (calcolati dal server dalle celle), per giorno di invio. Il server ricorda i singoli depositi per 30 giorni.</p>
     <div id="chart-km"></div>
   </section>
 
@@ -107,7 +107,7 @@
   <div class="two">
     <section class="card">
       <h2>Cronologia</h2>
-      <p class="hint">Toot 📣, nascite 🐜 e prime uscite 🚲, dal più recente.</p>
+      <p class="hint">Toot 📣, nascite 🐜 e uscite 🚲 degli ultimi 30 giorni, dal più recente.</p>
       <ul class="timeline" id="timeline"></ul>
     </section>
     <section class="card">
@@ -256,7 +256,15 @@ function render(srv, masto) {
   const days = [];
   for (let d = firstDay; d <= today; d = addDays(d, 1)) days.push(d);
   const births = days.map((d) => ids.filter((a) => dayOf(a.createdAt) === d).length);
-  const kmByDay = days.map((d) => { const r = srv.days.find((x) => x.day === d); return r ? r.km : 0; });
+  // Km per giorno: dal registro dei depositi (ultimi 30 giorni); più indietro, dai totali giornalieri se ci sono
+  const deposits = srv.deposits || [];
+  const firstDeposit = deposits.length ? deposits[0].at : Infinity;
+  const kmByDay = days.map((d) => {
+    const fromLog = deposits.filter((x) => dayOf(x.at) === d).reduce((s, x) => s + x.km, 0);
+    if (fromLog > 0 || addDays(d, 1) > dayOf(firstDeposit)) return fromLog;
+    const r = srv.days.find((x) => x.day === d);
+    return r ? r.km : 0;
+  });
   barChart($('chart-births'), days, births, (v) => String(v), toots, 'formiche nate');
   barChart($('chart-km'), days, kmByDay, (v) => nf1.format(v), toots, 'km');
 
@@ -274,6 +282,14 @@ function render(srv, masto) {
   const since = srv.now - 30 * 86400e3;
   const ev = [];
   toots.forEach((t) => t.at >= since && ev.push({ at: t.at, ico: '📣', cls: 't', html: `<a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.text.slice(0, 80))}${t.text.length > 80 ? '…' : ''}</a> · ${t.boosts} boost, ${t.favs} preferiti` }));
+  // Uscite: i pezzi della stessa uscita (stesso codice) diventano una riga sola
+  const rides = new Map();
+  for (const x of srv.deposits || []) {
+    const key = x.id + '|' + (x.rideId || x.at);
+    const r = rides.get(key) || { at: x.at, alias: x.alias || x.id, km: 0 };
+    r.km += x.km; rides.set(key, r);
+  }
+  rides.forEach((r) => r.at >= since && ev.push({ at: r.at, ico: '🚲', cls: '', html: `uscita di <b>${esc(r.alias)}</b> · ${nf1.format(r.km)} km` }));
   ids.forEach((a) => a.createdAt >= since && ev.push({ at: a.createdAt, ico: '🐜', cls: '', html: `nata <b>${esc(a.alias)}</b>${a.rides ? ` · ${a.rides} uscite, ${nf1.format(a.km)} km` : ''}` }));
   $('timeline').innerHTML = ev.sort((a, b) => b.at - a.at).map((e) => `<li class="${e.cls}"><time>${esc(fmtTime(e.at))}</time><span>${e.ico}</span><span>${e.html}</span></li>`).join('') || '<li class="hint">Niente negli ultimi 30 giorni.</li>';
 
