@@ -849,6 +849,28 @@ export default {
           );
         }
 
+        // Cruscotto privato (apps/web/public/cruscotto.html): formiche, attività e andamento giorno per giorno
+        if (path === '/api/admin/cruscotto' && request.method === 'GET') {
+          const [ids, days, pois] = await Promise.all([
+            env.DB.prepare(
+              `SELECT substr(i.public_key_hash, 1, 8) AS id, i.alias, i.created_at AS createdAt, i.banned_at AS bannedAt,
+                      s.km, s.rides, s.cells, s.pioneer_cells AS pioneer, s.best_ride_km AS bestRideKm, s.updated_at AS lastRideAt,
+                      (SELECT count(*) FROM pois p WHERE p.author_hash = i.public_key_hash) AS pois
+               FROM anon_identities i
+               LEFT JOIN rider_stats s ON s.public_key_hash = i.public_key_hash AND s.period = 'all'
+               ORDER BY i.created_at`
+            ).all(),
+            // Giorni in ora italiana ("AAAA-MM-GG"): chi ha pedalato, km e uscite
+            env.DB.prepare(
+              `SELECT period AS day, count(*) AS riders, sum(km) AS km, sum(rides) AS rides
+               FROM rider_stats WHERE period GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+               GROUP BY period ORDER BY period`
+            ).all(),
+            env.DB.prepare(`SELECT count(*) AS n FROM pois`).first<{ n: number }>(),
+          ]);
+          return json({ now, identities: ids.results ?? [], days: days.results ?? [], pois: pois?.n ?? 0 }, env);
+        }
+
         const body = (await readJson<{ hash?: unknown; alias?: unknown; revert?: unknown }>(request)) ?? {};
         const hash = String(body.hash ?? '');
         if (path !== '/api/admin/poi' && !/^[0-9a-f]{64}$/.test(hash)) {

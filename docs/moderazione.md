@@ -88,6 +88,13 @@ curl -s -X POST -H "Authorization: Bearer $TOKEN" \
 curl -s -X DELETE -H "Authorization: Bearer $TOKEN" "$API/api/admin/poi?id=<uuid della segnalazione>"
 ```
 
+### Cruscotto privato
+
+**https://cicloants.pages.dev/cruscotto.html** raccoglie in una pagina tutte le formiche (nome, data di nascita, km, uscite, POI, ultimo deposito), i km pedalati giorno per giorno e il confronto con i toot di [@cicloants@puntarella.party](https://puntarella.party/@cicloants). Per ogni toot mostra le interazioni e quante formiche sono nate dopo.
+
+- La pagina è pubblica ma vuota: non è collegata da nessuna parte, non viene indicizzata e i dati arrivano solo da `GET /api/admin/cruscotto` con il token di amministrazione. Il token si incolla una volta e resta nel browser (*Esci* lo cancella).
+- I toot arrivano da soli dall'API pubblica di Mastodon: non c'è niente da aggiungere a mano.
+
 ## Ulteriori difese possibili
 
 - **Cloudflare Turnstile** (captcha invisibile e gratuito) alla creazione del profilo: rende costosi i profili usa e getta automatizzati. Serve creare le chiavi nel pannello di Cloudflare.

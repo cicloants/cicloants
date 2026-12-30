@@ -6,7 +6,8 @@
  *
  * passi.js contiene un array di passi: [codice JS da eseguire nella pagina, attesa in ms]; dopo ogni
  * passo si salva /tmp/shot-N.png e si stampa il valore restituito. Con ?debug la mappa è window.__cicloMap.
- * Dimensioni con W e H (predefinite 412×900, telefono). Serve chromium installato.
+ * Dimensioni con W e H (predefinite 412×900, telefono), densità con DPR; PRELOAD=file.js gira prima
+ * degli script della pagina. Serve chromium installato.
  */
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -46,6 +47,8 @@ const get = (u) =>
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: Number(process.env.DPR || 1), mobile: W < 700 });
   await send('Page.enable');
   await send('Runtime.enable');
+  // PRELOAD=file.js: codice eseguito prima degli script della pagina (es. GPS finto, niente scritture sul server)
+  if (process.env.PRELOAD) await send('Page.addScriptToEvaluateOnNewDocument', { source: fs.readFileSync(process.env.PRELOAD, 'utf8') });
   await send('Page.navigate', { url });
   await sleep(6000);
   for (let i = 0; i < steps.length; i++) {
