@@ -855,7 +855,9 @@ export default {
             env.DB.prepare(
               `SELECT substr(i.public_key_hash, 1, 8) AS id, i.alias, i.created_at AS createdAt, i.banned_at AS bannedAt,
                       s.km, s.rides, s.cells, s.pioneer_cells AS pioneer, s.best_ride_km AS bestRideKm, s.updated_at AS lastRideAt,
-                      (SELECT count(*) FROM pois p WHERE p.author_hash = i.public_key_hash) AS pois
+                      (SELECT count(*) FROM pois p WHERE p.author_hash = i.public_key_hash) AS pois,
+                      (SELECT min(l.created_at) FROM deposit_log l WHERE l.public_key_hash = i.public_key_hash) AS firstDepositAt,
+                      (SELECT count(DISTINCT coalesce(l.ride_id, l.id)) FROM deposit_log l WHERE l.public_key_hash = i.public_key_hash) AS loggedRides
                FROM anon_identities i
                LEFT JOIN rider_stats s ON s.public_key_hash = i.public_key_hash AND s.period = 'all'
                ORDER BY i.created_at`

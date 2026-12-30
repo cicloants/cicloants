@@ -99,6 +99,12 @@
   </section>
 
   <section class="card">
+    <h2>Imbuto per settimana</h2>
+    <p class="hint">Formiche nate in ogni settimana (da lunedì, ora italiana) e quante hanno poi pedalato. Una formica nasce quando apre il Formicaio, deposita un'uscita, sceglie un nome o pubblica un punto di interesse: chi guarda solo la mappa non viene contato. "Entro 7 giorni" si sa solo per chi ha depositato negli ultimi 30 giorni (il server non ricorda oltre).</p>
+    <div class="scroll"><table id="funnel"></table></div>
+  </section>
+
+  <section class="card">
     <h2>Toot e risposta</h2>
     <p class="hint">Per ogni toot: interazioni su Mastodon e formiche nate dopo, fino al toot successivo e nelle prime 24 ore.</p>
     <div class="scroll"><table id="toots"></table></div>
@@ -312,7 +318,42 @@ function render(srv, masto) {
     $('masto').innerHTML = '';
   }
 
+  renderFunnel(ids, srv.now);
   renderAnts(ids);
+}
+
+/** Lunedì (ora italiana) della settimana di un istante, come "AAAA-MM-GG". */
+function weekOf(ms) {
+  const d = dayOf(ms);
+  const [y, m, dd] = d.split('-').map(Number);
+  const wd = (new Date(Date.UTC(y, m - 1, dd)).getUTCDay() + 6) % 7; // 0 = lunedì
+  return addDays(d, -wd);
+}
+
+function renderFunnel(ids, now) {
+  const pct = (a, b) => (b ? Math.round((100 * a) / b) + '%' : '–');
+  const weeks = new Map();
+  for (const a of ids) {
+    const w = weekOf(a.createdAt);
+    const r = weeks.get(w) || { born: 0, rode: 0, in7: 0, in7known: 0, back: 0 };
+    r.born++;
+    const rides = Math.max(a.rides || 0, a.loggedRides || 0);
+    if (rides > 0) r.rode++;
+    if (rides >= 2) r.back++;
+    if (a.firstDepositAt) { r.in7known++; if (a.firstDepositAt - a.createdAt <= 7 * 86400e3) r.in7++; }
+    weeks.set(w, r);
+  }
+  const rows = [...weeks.entries()].sort((x, y) => (x[0] < y[0] ? 1 : -1)).map(([w, r]) => {
+    const young = now - Date.parse(w + 'T00:00:00Z') < 7 * 86400e3;
+    return `<tr><td>${esc(fmtShortDay(w))} – ${esc(fmtShortDay(addDays(w, 6)))}${young ? ' <span class="tag">in corso</span>' : ''}</td>
+      <td class="n"><b>${r.born}</b></td>
+      <td class="n">${r.rode} <span class="hint">(${pct(r.rode, r.born)})</span></td>
+      <td class="n">${r.in7} <span class="hint">(${pct(r.in7, r.born)})</span></td>
+      <td class="n">${r.back} <span class="hint">(${pct(r.back, r.born)})</span></td></tr>`;
+  });
+  const tot = ids.length, rode = ids.filter((a) => Math.max(a.rides || 0, a.loggedRides || 0) > 0).length, back = ids.filter((a) => Math.max(a.rides || 0, a.loggedRides || 0) >= 2).length;
+  $('funnel').innerHTML = `<thead><tr><th>Settimana</th><th class="n">Nate</th><th class="n">Hanno pedalato</th><th class="n">Entro 7 giorni</th><th class="n">2+ uscite</th></tr></thead>
+    <tbody>${rows.join('')}<tr><td><b>Totale</b></td><td class="n"><b>${tot}</b></td><td class="n">${rode} <span class="hint">(${pct(rode, tot)})</span></td><td class="n"></td><td class="n">${back} <span class="hint">(${pct(back, tot)})</span></td></tr></tbody>`;
 }
 
 function renderAnts(ids) {
