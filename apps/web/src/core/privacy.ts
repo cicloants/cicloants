@@ -170,7 +170,7 @@ function isSegmentList(input: LatLng[] | LatLng[][]): input is LatLng[][] {
  * `trimMeters` misurati lungo la traccia, così non si vede da dove si parte e dove si arriva.
  * Tiene orari e tratti (le pause restano pause). Se l'uscita è troppo corta restituisce [].
  */
-export function trimTrackPointsEnds(points: TrackPoint[], trimMeters = 200): TrackPoint[] {
+export function trimTrackPointsEnds(points: TrackPoint[], trimMeters = 300): TrackPoint[] {
   if (trimMeters <= 0) return points.slice();
   const cut = (pts: TrackPoint[]): number => {
     let d = 0;

@@ -30,7 +30,7 @@ Marco **Dorigo** (1992) trasformò questa idea in un algoritmo di ottimizzazione
 | Biforcazione del sentiero | Scelta tra le alternative di percorso |
 | Il percorso che massimizza la saggezza collettiva | Tratto rosso sulla mappa |
 
-C'è una differenza importante: le formiche cercano il percorso più **corto**. CicloAnts no. Unə ciclistə che allunga di 300 m per evitare un vialone a quattro corsie sta dicendo qualcosa di prezioso, e quel "voto con le ruote" è proprio ciò che vogliamo raccogliere.
+C'è una differenza importante: le formiche cercano il percorso più **corto**. CicloAnts no. Unə ciclistə che allunga di 300 m per evitare un vialone a quattro corsie sta dicendo qualcosa di prezioso, e quel "voto con le ruote" è proprio ciò che CicloAnts vuole raccogliere.
 
 ## La registrazione: lo strumento fondamentale
 

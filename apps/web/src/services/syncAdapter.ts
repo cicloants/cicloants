@@ -140,8 +140,14 @@ export class LocalOnlySyncAdapter implements SyncAdapter {
     return localOverview();
   }
 
-  async submitPheromoneCells(h3Cells: string[], quality = 1): Promise<DepositResult> {
-    await localStore.depositLocalCells(h3Cells, quality);
+  async submitPheromoneCells(
+    h3Cells: string[],
+    quality = 1,
+    _chunkIndex = 0,
+    _ride?: RideMeta,
+    dirs?: number[]
+  ): Promise<DepositResult> {
+    await localStore.depositLocalCells(h3Cells, quality, dirs);
     return { accepted: h3Cells.length, pioneer: 0 };
   }
 
@@ -309,7 +315,7 @@ export class CloudflareSyncAdapter implements SyncAdapter {
     });
     if (!res.ok) throw await refusal(res, 'Invio feromoni fallito');
     const data = (await res.json()) as DepositResult;
-    await localStore.depositLocalCells(h3Cells, quality);
+    await localStore.depositLocalCells(h3Cells, quality, dirs);
     return { accepted: data.accepted ?? 0, pioneer: data.pioneer ?? 0 };
   }
 

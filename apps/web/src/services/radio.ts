@@ -7,6 +7,7 @@ export interface RadioStation {
   country: string;
 }
 
+const SEARCH_TIMEOUT_MS = 8000;
 const RADIO_BROWSER_MIRRORS = [
   'https://de1.api.radio-browser.info',
   'https://at1.api.radio-browser.info',
@@ -154,7 +155,12 @@ export class RadioEngine {
 
     for (const mirror of RADIO_BROWSER_MIRRORS) {
       try {
-        const res = await fetch(`${mirror}/json/stations/search?${params.toString()}`);
+        // Se un server di Radio Browser non risponde entro 8 s si passa al successivo
+        const ctrl = new AbortController();
+        const timer = window.setTimeout(() => ctrl.abort(), SEARCH_TIMEOUT_MS);
+        const res = await fetch(`${mirror}/json/stations/search?${params.toString()}`, { signal: ctrl.signal }).finally(() =>
+          window.clearTimeout(timer)
+        );
         if (!res.ok) continue;
         const rows = (await res.json()) as Array<{
           stationuuid: string;
@@ -227,6 +233,13 @@ export class RadioEngine {
   private playCurrent(): void {
     const station = this.getCurrentStation();
     if (!station) return;
+    // Formato non supportato (es. OGG/Vorbis di Radio Onda Rossa su iPhone): lo si dice subito,
+    // invece di riprovare all'infinito con "Segnale perso"
+    if (/\.og[ga](\?|$)/i.test(station.url) && !this.audio.canPlayType('audio/ogg; codecs="vorbis"')) {
+      this.shouldPlay = false;
+      this.setState('error', 'Questo telefono non riproduce il formato di questa radio (OGG): scegline un’altra.');
+      return;
+    }
     this.shouldPlay = true;
     this.setState('loading');
     this.audio.src = station.url;

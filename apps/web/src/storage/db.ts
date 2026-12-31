@@ -176,24 +176,37 @@ export const localStore = {
       tx.onerror = () => reject(tx.error);
     });
   },
-  async depositLocalCells(h3List: string[], quality = 1): Promise<void> {
+  /**
+   * Deposito nella copia locale. `masks` (parallelo a `h3List`, bit k = settore k) aggiunge il verso
+   * come sul server: per ogni settore la quota del peso depositata andando così.
+   */
+  async depositLocalCells(h3List: string[], quality = 1, masks?: number[]): Promise<void> {
     if (h3List.length === 0) return;
     const db = await openDb();
     const now = Date.now();
+    const useMasks = masks && masks.length === h3List.length ? masks : null;
     return new Promise((resolve, reject) => {
       const tx = db.transaction('pheromones', 'readwrite');
       const store = tx.objectStore('pheromones');
-      for (const h3 of h3List) {
+      h3List.forEach((h3, i) => {
         const req = store.get(h3);
         req.onsuccess = () => {
           const prev = req.result as PheromoneCell | undefined;
-          store.put(
-            prev
-              ? { ...prev, weight: prev.weight + quality, reportsCount: prev.reportsCount + 1, updatedAt: now, seenAt: now }
-              : { h3, weight: quality, reportsCount: 1, updatedAt: now, seenAt: now }
-          );
+          const prevW = prev?.weight ?? 0;
+          const weight = prevW + quality;
+          const mask = useMasks ? useMasks[i] : 0;
+          let dirs = prev?.dirs;
+          if (mask || dirs) {
+            const sum = new Array<number>(8).fill(0).map((_, k) => (dirs?.[k] ?? 0) * prevW + ((mask >> k) & 1 ? quality : 0));
+            dirs = sum.map((v) => Math.min(1, v / weight));
+          }
+          const next: PheromoneCell & { seenAt: number } = prev
+            ? { ...prev, weight, reportsCount: prev.reportsCount + 1, updatedAt: now, seenAt: now }
+            : { h3, weight, reportsCount: 1, updatedAt: now, seenAt: now };
+          if (dirs && dirs.some((v) => v > 0)) next.dirs = dirs;
+          store.put(next);
         };
-      }
+      });
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });

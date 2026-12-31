@@ -89,13 +89,15 @@ const ACTIVE_RIDE_SAVE_MS = 20_000;
 
 /** Pagina di giretti (istanza Wanderer) dove si carica un nuovo giro da un file GPX. */
 const GIRETTI_UPLOAD_URL = 'https://giretti.gatti.ninja/trail/edit/new';
-/** Condividendo fuori da CicloAnts si tolgono di default i primi e gli ultimi metri (casa tua). */
-const SHARE_TRIM_M = 200;
-const GIRETTI_PANEL = `
+/**
+ * Pannello Condividi: di default si tolgono i primi e gli ultimi metri (casa tua), gli stessi
+ * del taglio privacy dei feromoni (Profilo › Taglio di inizio e fine traccia).
+ */
+const girettiPanel = (trimM: number): string => `
       <div class="giretti-panel hidden" data-giretti-panel>
         <p class="hint"><b>Condividi su giretti</b>. <a href="https://giretti.gatti.ninja" target="_blank" rel="noopener">giretti</a> è un sito indipendente dove raccogliere, raccontare e condividere i propri giri: è fatto con il software libero <a href="https://wanderer.to" target="_blank" rel="noopener">Wanderer</a> e collegato al Fediverso (si segue anche da Mastodon). Serve un account su giretti, separato da CicloAnts.</p>
         <p class="hint">Preparo il file GPX dell'uscita e apro giretti, dove lo carichi come nuovo giro. Lì scegli tu se tenerlo privato o renderlo pubblico.</p>
-        <label class="check-row"><input type="checkbox" data-giretti-trim checked> Togli i primi e gli ultimi ${SHARE_TRIM_M} m (non si vede da dove parti e dove arrivi)</label>
+        <label class="check-row"><input type="checkbox" data-giretti-trim checked> Togli i primi e gli ultimi ${trimM} m (non si vede da dove parti e dove arrivi)</label>
         <div class="btn-row"><button class="btn-primary" data-giretti-go>Prepara il GPX e apri giretti</button></div>
       </div>`;
 
@@ -468,10 +470,22 @@ export class AppController {
       this.settings.radioVolume = vol;
       void localStore.saveSettings(this.settings);
     });
-    document.getElementById('btn-radio-search')!.addEventListener('click', async () => {
+    document.getElementById('btn-radio-search')!.addEventListener('click', async (e) => {
+      const btn = e.currentTarget as HTMLButtonElement;
       const q = (document.getElementById('radio-search-input') as HTMLInputElement).value;
-      const stations = await this.radio.searchStations(q);
-      this.renderRadioStations(stations);
+      const before = this.radio.getStations();
+      const label = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'Cerco…';
+      try {
+        const stations = await this.radio.searchStations(q);
+        // Stessa lista di prima = nessun risultato o servizio delle radio non raggiungibile
+        if (stations === before) this.toast('Nessuna radio trovata, o il servizio delle radio non risponde: riprova più tardi.');
+        this.renderRadioStations(stations);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = label;
+      }
     });
     document.getElementById('btn-radio-pill-stop')!.addEventListener('click', () => {
       this.radio.pause();
@@ -1321,7 +1335,7 @@ export class AppController {
         <button class="btn-secondary" data-act="giretti">Condividi</button>
         <button class="btn-danger" data-act="delete">Elimina</button>
       </div>
-      ${GIRETTI_PANEL}`;
+      ${girettiPanel(this.settings.endpointTrimMeters)}`;
     card.querySelectorAll<HTMLButtonElement>('[data-q]').forEach((b) =>
       b.addEventListener('click', async () => {
         r.quality = Number(b.dataset.q) as RideQuality;
@@ -1361,7 +1375,7 @@ export class AppController {
         ${r.status === 'private' ? '<button class="btn-secondary" data-act="review">Deposita…</button>' : ''}
         <button class="btn-danger" data-act="delete">Elimina</button>
       </div>
-      ${GIRETTI_PANEL}`;
+      ${girettiPanel(this.settings.endpointTrimMeters)}`;
     row.querySelector('[data-act="review"]')?.addEventListener('click', async () => {
       r.status = 'review';
       await localStore.saveRide(r);
@@ -1379,7 +1393,7 @@ export class AppController {
     el.querySelector('[data-act="giretti"]')!.addEventListener('click', () => panel.classList.toggle('hidden'));
     panel.querySelector('[data-giretti-go]')!.addEventListener('click', async () => {
       const trim = panel.querySelector<HTMLInputElement>('[data-giretti-trim]')!.checked;
-      const pts = trim ? trimTrackPointsEnds(r.points, SHARE_TRIM_M) : r.points;
+      const pts = trim ? trimTrackPointsEnds(r.points, this.settings.endpointTrimMeters) : r.points;
       if (pts.length < 2) {
         this.toast('Uscita troppo corta per toglierne inizio e fine: togli la spunta se vuoi condividerla intera.');
         return;
@@ -1403,7 +1417,7 @@ export class AppController {
     });
 
     el.querySelector('[data-act="rename"]')!.addEventListener('click', async () => {
-      const name = prompt('Nome dell’uscita (vuoto = data e ora):', rideTitle(r));
+      const name = await this.askText({ title: 'Nome dell’uscita', hint: 'Lascia vuoto per usare data e ora.', value: rideTitle(r) });
       if (name === null) return;
       const clean = name.trim().slice(0, 60);
       if (clean) r.label = clean;
@@ -1425,9 +1439,10 @@ export class AppController {
     el.querySelector('[data-act="delete"]')!.addEventListener('click', async () => {
       const note =
         r.status === 'deposited'
-          ? '\nI feromoni già depositati restano sulla mappa comune (sono anonimi e non collegabili a te).'
+          ? '<p class="hint">I feromoni già depositati restano sulla mappa comune: sono anonimi e non collegabili a te.</p>'
           : '';
-      if (!confirm(`Eliminare questa uscita dal telefono?${note}`)) return;
+      const ok = await this.askConfirm({ title: 'Eliminare l’uscita?', body: `<p>L’uscita verrà tolta da questo telefono.</p>${note}`, ok: 'Elimina', danger: true });
+      if (!ok) return;
       await localStore.deleteRide(r.id);
       this.rides = this.rides.filter((x) => x.id !== r.id);
       this.mapView.setRecordedTrack([]);
@@ -1886,12 +1901,12 @@ export class AppController {
       iphone: `
         <div class="onboarding-art">📱</div>
         <h2>Su iPhone</h2>
-        <p>iPhone ferma il GPS delle pagine web quando lo schermo si spegne: durante l'uscita <b>non bloccarlo</b> con il tasto laterale. Noi lo teniamo acceso; se si spegne lo stesso, metti <i>Blocco automatico</i> su <i>Mai</i> in Impostazioni › Schermo e luminosità.</p>
+        <p>iPhone ferma il GPS delle pagine web quando lo schermo si spegne: durante l'uscita <b>non bloccarlo</b> con il tasto laterale. CicloAnts lo tiene acceso; se si spegne lo stesso, metti <i>Blocco automatico</i> su <i>Mai</i> in Impostazioni › Schermo e luminosità.</p>
         ${this.addToHomeHint()}`,
       android: `
         <div class="onboarding-art">📱</div>
         <h2>Nel browser, schermo acceso</h2>
-        <p>Il browser ferma il GPS quando lo schermo si spegne: durante l'uscita <b>non bloccarlo</b> con il tasto laterale (noi lo teniamo acceso).</p>
+        <p>Il browser ferma il GPS quando lo schermo si spegne: durante l'uscita <b>non bloccarlo</b> con il tasto laterale (CicloAnts lo tiene acceso).</p>
         <p>Per registrare anche con il telefono in tasca e lo schermo spento, installa l'<b>app Android</b>: è gratis.</p>
         <p><a class="btn-secondary btn-link" href="${RELEASE_PAGE.main}" target="_blank" rel="noopener">Scarica l'app Android</a></p>`,
     };
@@ -1914,6 +1929,72 @@ export class AppController {
   private closeModal(): void {
     document.getElementById('modal')!.classList.add('hidden');
     document.getElementById('modal-card')!.innerHTML = '';
+  }
+
+  /** Aspetta che non ci sia un'altra finestra aperta (es. benvenuto o spiegazioni). */
+  private waitModalFree(): Promise<void> {
+    const m = document.getElementById('modal')!;
+    if (m.classList.contains('hidden')) return Promise.resolve();
+    return new Promise((resolve) => {
+      const o = new MutationObserver(() => {
+        if (m.classList.contains('hidden')) {
+          o.disconnect();
+          resolve();
+        }
+      });
+      o.observe(m, { attributes: true, attributeFilter: ['class'] });
+    });
+  }
+
+  /** Domanda sì/no nello stile dell'app (al posto di confirm()). `body` è HTML già sicuro. */
+  private async askConfirm(o: { title: string; body: string; ok: string; cancel?: string; danger?: boolean }): Promise<boolean> {
+    await this.waitModalFree();
+    const card = this.openModal(`
+      <h2>${o.title}</h2>
+      ${o.body}
+      <div class="btn-row">
+        <button id="btn-ask-no" class="btn-secondary">${o.cancel ?? 'Annulla'}</button>
+        <button id="btn-ask-ok" class="${o.danger ? 'btn-danger' : 'btn-primary'}">${o.ok}</button>
+      </div>`);
+    return new Promise((resolve) => {
+      card.querySelector('#btn-ask-ok')!.addEventListener('click', () => { this.closeModal(); resolve(true); });
+      card.querySelector('#btn-ask-no')!.addEventListener('click', () => { this.closeModal(); resolve(false); });
+    });
+  }
+
+  /** Richiesta di un testo breve (al posto di prompt()). null = annullato. */
+  private async askText(o: { title: string; hint?: string; value: string; placeholder?: string; maxLength?: number }): Promise<string | null> {
+    await this.waitModalFree();
+    const card = this.openModal(`
+      <h2>${o.title}</h2>
+      ${o.hint ? `<p class="hint">${o.hint}</p>` : ''}
+      <input id="inp-ask" type="text" maxlength="${o.maxLength ?? 60}" placeholder="${escapeHtml(o.placeholder ?? '')}" value="${escapeHtml(o.value)}" />
+      <div class="btn-row">
+        <button id="btn-ask-no" class="btn-secondary">Annulla</button>
+        <button id="btn-ask-ok" class="btn-primary">Salva</button>
+      </div>`);
+    const inp = card.querySelector<HTMLInputElement>('#inp-ask')!;
+    inp.focus();
+    inp.select();
+    return new Promise((resolve) => {
+      const ok = (): void => { const v = inp.value; this.closeModal(); resolve(v); };
+      card.querySelector('#btn-ask-ok')!.addEventListener('click', ok);
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
+      card.querySelector('#btn-ask-no')!.addEventListener('click', () => { this.closeModal(); resolve(null); });
+    });
+  }
+
+  /** Testo da copiare a mano quando gli appunti non sono disponibili (al posto di prompt()). */
+  private showCopyText(title: string, text: string): void {
+    const card = this.openModal(`
+      <h2>${title}</h2>
+      <p class="hint">Tieni premuto sul testo per selezionarlo e copiarlo.</p>
+      <textarea id="txt-copy" readonly rows="4" style="width:100%">${escapeHtml(text)}</textarea>
+      <div class="btn-row"><button id="btn-copy-ok" class="btn-primary">Fatto</button></div>`);
+    const ta = card.querySelector<HTMLTextAreaElement>('#txt-copy')!;
+    ta.focus();
+    ta.select();
+    card.querySelector('#btn-copy-ok')!.addEventListener('click', () => this.closeModal());
   }
 
   private showProfileQr(): void {
@@ -1967,11 +2048,13 @@ export class AppController {
       return false;
     }
     const alias = recoveryCodeAlias(clean);
-    const ok = confirm(
-      `Usare qui il profilo «${alias}»?\n\n` +
-        `Il profilo attuale «${this.identity.alias}» verrà sostituito su questo dispositivo: ` +
-        `le uscite salvate qui restano, ma da ora i depositi andranno a «${alias}».`
-    );
+    const ok = await this.askConfirm({
+      title: `Usare qui il profilo «${escapeHtml(alias)}»?`,
+      body:
+        `<p>Il profilo attuale «${escapeHtml(this.identity.alias)}» verrà sostituito su questo dispositivo.</p>` +
+        `<p class="hint">Le uscite salvate qui restano, ma da ora i depositi andranno a «${escapeHtml(alias)}».</p>`,
+      ok: 'Usa questo profilo',
+    });
     if (!ok) return false;
     try {
       this.identity = await importRecoveryCode(clean);
@@ -2018,9 +2101,12 @@ export class AppController {
     const sameProfile = !backup.identityCode || recoveryCodeMatches(backup.identityCode, this.identity);
     const when = backup.exportedAt ? new Date(backup.exportedAt).toLocaleDateString('it-IT') : '';
 
-    if (!confirm(`Backup del ${when}: ${newRides.length} uscite nuove da aggiungere (${backup.rides.length - newRides.length} già presenti). Procedere?`)) {
-      return;
-    }
+    const go = await this.askConfirm({
+      title: when ? `Backup del ${when}` : 'Ripristina il backup',
+      body: `<p>${newRides.length} uscite nuove da aggiungere (${backup.rides.length - newRides.length} già presenti).</p>`,
+      ok: 'Ripristina',
+    });
+    if (!go) return;
     for (const r of newRides) await localStore.saveRide(r);
     for (const p of newPoi) await localStore.savePoiDraft(p);
     // Impostazioni: si tengono server e benvenuto di questo dispositivo
@@ -2062,7 +2148,7 @@ export class AppController {
   private renderInfoSheet(body: HTMLElement): void {
     body.innerHTML = `<article class="md">${renderMarkdown(teoriaMd)}</article>
       <p class="hint">Questo testo è anche su GitHub: <a href="https://github.com/cicloants/cicloants/blob/main/docs/teoria.md" target="_blank" rel="noopener">docs/teoria.md</a>.</p>
-      <p class="hint">CicloAnts è software libero, con licenza <a href="https://github.com/cicloants/cicloants/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0</a>: il codice è su <a href="https://github.com/cicloants/cicloants" target="_blank" rel="noopener">GitHub</a>, e chi ne pubblica una versione modificata deve condividerne il codice. Per segnalazioni, idee o collaborazioni: <a href="https://cicloants.github.io/#contatti" target="_blank" rel="noopener">scrivici</a>.</p>`;
+      <p class="hint">CicloAnts è software libero, con licenza <a href="https://github.com/cicloants/cicloants/blob/main/LICENSE" target="_blank" rel="noopener">AGPL-3.0</a>: il codice è su <a href="https://github.com/cicloants/cicloants" target="_blank" rel="noopener">GitHub</a>, e chi ne pubblica una versione modificata deve condividerne il codice. Per segnalazioni, idee o collaborazioni: <a href="https://cicloants.github.io/#contatti" target="_blank" rel="noopener">scrivimi</a>.</p>`;
   }
 
   // ── Profilo ──
@@ -2153,8 +2239,8 @@ export class AppController {
           isNativeApp()
             ? 'Stai usando l’app Android: la registrazione continua anche a schermo spento (notifica “CicloAnts sta registrando”). Se il telefono la interrompe, togli CicloAnts dall’ottimizzazione batteria.'
             : isIOS()
-              ? 'Su iPhone la registrazione funziona solo a schermo acceso (lo teniamo acceso noi): durante l’uscita non bloccarlo con il tasto laterale. Se si spegne lo stesso, metti Blocco automatico su Mai in Impostazioni › Schermo e luminosità. Per ora non esiste un’app per iPhone.'
-              : 'Nel browser la registrazione funziona solo a schermo acceso (lo teniamo acceso noi). Per registrare a schermo spento installa l’app Android.'
+              ? 'Su iPhone la registrazione funziona solo a schermo acceso (CicloAnts lo tiene acceso): durante l’uscita non bloccarlo con il tasto laterale. Se si spegne lo stesso, metti Blocco automatico su Mai in Impostazioni › Schermo e luminosità. Per ora non esiste un’app per iPhone.'
+              : 'Nel browser la registrazione funziona solo a schermo acceso (CicloAnts lo tiene acceso). Per registrare a schermo spento installa l’app Android.'
         }</p>
         ${this.addToHomeHint()}
         <div class="btn-row">
@@ -2234,12 +2320,18 @@ export class AppController {
         await navigator.clipboard.writeText(code);
         this.toast('Codice di recupero copiato! Conservalo in un posto sicuro.');
       } catch {
-        window.prompt('Copia questo codice di recupero:', code);
+        this.showCopyText('Il tuo codice di recupero', code);
       }
     });
 
     document.getElementById('btn-new-identity')!.addEventListener('click', async () => {
-      if (!confirm('Creare un profilo nuovo? Senza backup o QR del profilo attuale, non potrai più tornarci.')) return;
+      const ok = await this.askConfirm({
+        title: 'Creare un profilo nuovo?',
+        body: '<p>Senza backup o QR del profilo attuale, non potrai più tornarci.</p>',
+        ok: 'Crea profilo nuovo',
+        danger: true,
+      });
+      if (!ok) return;
       this.identity = await generateIdentity();
       this.sync = createSyncAdapter(this.settings.apiBaseUrl, async () => this.identity);
       this.renderSheetContent();
@@ -2291,7 +2383,12 @@ export class AppController {
     });
 
     document.getElementById('btn-clear-phero')!.addEventListener('click', async () => {
-      if (!confirm('Svuotare la cache dei feromoni su questo telefono?')) return;
+      const ok = await this.askConfirm({
+        title: 'Svuotare la cache dei feromoni?',
+        body: '<p class="hint">Si cancella solo la copia su questo telefono: la mappa comune non cambia e si ricarica dal server.</p>',
+        ok: 'Svuota',
+      });
+      if (!ok) return;
       await localStore.clearPheromoneCells();
       this.refreshPheromones();
       this.toast('Cache feromoni svuotata.');
@@ -2546,9 +2643,12 @@ export class AppController {
     }
     const km = trackStats(active.points).distanceM;
     const when = new Date(active.startedAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' });
-    const resume = confirm(
-      `Hai una registrazione interrotta (${formatDistance(km)}, iniziata ${when}).\n\nOK = riprendi la registrazione\nAnnulla = chiudila e salvala tra le uscite`
-    );
+    const resume = await this.askConfirm({
+      title: 'Registrazione interrotta',
+      body: `<p>Hai una registrazione interrotta (${formatDistance(km)}, iniziata ${when}).</p>`,
+      ok: 'Riprendi',
+      cancel: 'Chiudila e salvala',
+    });
     if (resume) {
       await this.enterRideMode(active);
     } else {

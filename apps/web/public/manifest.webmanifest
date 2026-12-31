@@ -1,7 +1,7 @@
 {
   "name": "CicloAnts — Navigazione Ciclistica",
   "short_name": "CicloAnts",
-  "description": "Navigazione 3D centrata sulla bici, anonima e collaborativa, con SOS, POI al volo e radio.",
+  "description": "Percorsi in bici scelti da chi pedala, come le scie delle formiche. Gratis, anonima, senza account né pubblicità. Con tasto SOS.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
